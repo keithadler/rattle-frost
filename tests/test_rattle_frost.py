@@ -1,3 +1,6 @@
+# Copyright 2026 Keith Adler
+# SPDX-License-Identifier: Apache-2.0
+
 import contextlib
 import io
 import json

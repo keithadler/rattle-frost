@@ -1,0 +1,336 @@
+# Copyright 2026 Keith Adler
+# SPDX-License-Identifier: Apache-2.0
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from rfrost import cli, core, mcp, needs, policy, report, seccomp  # noqa: E402
+
+FIX = ROOT / "tests" / "fixtures"
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = cli.main([str(a) for a in argv])
+    return code, out.getvalue() + err.getvalue()
+
+
+class Why(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.a = needs.analyse(FIX / "fetcher")
+
+    def test_module_paths(self):
+        paths = {f.path for f in self.a.functions}
+        self.assertIn("config::load", paths)
+        self.assertIn("fetch::ask", paths)
+
+    def test_open_explained(self):
+        reasons = self.a.paths["config"]["reasons"]["sys:openat"]
+        self.assertEqual(reasons[0][0], "config::load")
+        self.assertIn("File::open", reasons[0][1])
+
+    def test_connect_explained(self):
+        self.assertIn("sys:connect", self.a.paths["fetch"]["reasons"])
+
+    def test_unused_found(self):
+        self.assertIn("sys:unlinkat", self.a.paths["config"]["unused"])
+
+    def test_resources(self):
+        found = {(r["kind"], r["value"]) for r in self.a.resources}
+        self.assertIn(("file", "/etc/fetcher.conf"), found)
+        self.assertIn(("file", "<computed>"), found)
+        self.assertIn(("host", "example.com:80"), found)
+        self.assertIn(("env", "HOME"), found)
+
+    def test_cli(self):
+        code, out = run("why", FIX / "fetcher", "--suggest")
+        self.assertEqual(code, 0)
+        self.assertIn("unlinkat: no call in this path matched it", out)
+
+
+class Policy(unittest.TestCase):
+    def check(self, crate, text):
+        m, rows = core.build_manifest(crate), core.load_rows(crate)
+        return policy.check(m, policy.parse(text), rows, needs.analyse(crate, m))
+
+    def test_forbid_in_path(self):
+        f = self.check(FIX / "greeter_v2", 'forbid opening files in "greeting"')
+        self.assertEqual(len(f), 1)
+        self.assertIn("openat", f[0].message)
+        self.assertTrue(f[0].repair)
+
+    def test_forbid_holds(self):
+        self.assertEqual(self.check(FIX / "greeter_v1", 'forbid opening files in "greeting"'), [])
+
+    def test_allow_only(self):
+        f = self.check(FIX / "greeter_v2", 'allow only the network, descriptors in "greeting"')
+        self.assertEqual(len(f), 1)
+        self.assertNotIn("connect", f[0].message)
+        self.assertIn("unlinkat", f[0].message)
+
+    def test_anywhere_unlimited_main(self):
+        f = self.check(FIX / "greeter_v1", "forbid the network")
+        self.assertIn("nothing proves it doesn't", f[0].message)
+
+    def test_require_main(self):
+        self.assertEqual(self.check(FIX / "stderr_only", "require main to be limited"), [])
+        self.assertEqual(len(self.check(FIX / "greeter_v1", "require main to be limited")), 1)
+
+    def test_because(self):
+        f = self.check(FIX / "greeter_v2", 'forbid unrestricted paths because "no blank cheques"')
+        self.assertEqual(f[0].rule.because, "no blank cheques")
+
+    def test_source_rules_are_marked(self):
+        f = self.check(FIX / "fetcher", 'forbid files "/etc/*"\nforbid computed paths\nforbid unused allowances')
+        self.assertEqual(len(f), 3)
+        self.assertTrue(all(not x.proved for x in f))
+
+    def test_env_glob(self):
+        self.assertEqual(len(self.check(FIX / "fetcher", 'forbid reading the environment "HO*"')), 1)
+        self.assertEqual(self.check(FIX / "fetcher", 'forbid reading the environment "AWS_*"'), [])
+
+    def test_unreadable_rule_is_an_error(self):
+        with self.assertRaises(policy.PolicyError):
+            policy.parse("please be careful")
+
+    def test_starter_holds_today(self):
+        m, rows = core.build_manifest(FIX / "fetcher"), core.load_rows(FIX / "fetcher")
+        a = needs.analyse(FIX / "fetcher", m)
+        text = policy.starter(m, rows, a)
+        self.assertEqual(policy.check(m, policy.parse(text), rows, a), [])
+
+    def test_automated_has_no_repairs(self):
+        m, rows = core.build_manifest(FIX / "greeter_v2"), core.load_rows(FIX / "greeter_v2")
+        f = policy.check(m, policy.parse('forbid opening files in "greeting"'), rows, automated=True)
+        self.assertIsNone(f[0].repair)
+
+    def test_site_policy(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "site.policy").write_text('forbid opening files in "greeting"\n')
+            os.environ["RATTLE_FROST_POLICY_DIR"] = d
+            try:
+                code, out = run("policy", FIX / "greeter_v2")
+            finally:
+                del os.environ["RATTLE_FROST_POLICY_DIR"]
+            self.assertEqual(code, cli.EXIT_WIDER)
+            self.assertIn("site.policy", out)
+
+    def test_no_policy_refused(self):
+        os.environ["RATTLE_FROST_POLICY_DIR"] = "/nonexistent"
+        try:
+            self.assertEqual(run("policy", FIX / "greeter_v1")[0], cli.EXIT_REFUSED_TO_BUILD)
+        finally:
+            del os.environ["RATTLE_FROST_POLICY_DIR"]
+
+
+class Seccomp(unittest.TestCase):
+    def test_command_arguments(self):
+        m, rows = core.build_manifest(FIX / "commands"), core.load_rows(FIX / "commands")
+        rules = seccomp.build(m, rows)["syscalls"][1:]
+        self.assertIn({"names": ["fcntl"], "action": "SCMP_ACT_ALLOW",
+                       "args": [{"index": 1, "value": 1, "op": "SCMP_CMP_EQ"}]}, rules)
+        self.assertIn({"names": ["setsockopt"], "action": "SCMP_ACT_ALLOW",
+                       "args": [{"index": 1, "value": 6, "op": "SCMP_CMP_EQ"},
+                                {"index": 2, "value": 1, "op": "SCMP_CMP_EQ"}]}, rules)
+        self.assertIn({"names": ["recvfrom"], "action": "SCMP_ACT_ALLOW",
+                       "args": [{"index": 4, "value": 0, "op": "SCMP_CMP_EQ"},
+                                {"index": 5, "value": 0, "op": "SCMP_CMP_EQ"}]}, rules)
+
+    def test_panic_allows_stderr(self):
+        m, rows = core.build_manifest(FIX / "commands"), core.load_rows(FIX / "commands")
+        profile = seccomp.build(m, rows)
+        self.assertIn({"names": ["write"], "action": "SCMP_ACT_ALLOW",
+                       "args": [{"index": 0, "value": 2, "op": "SCMP_CMP_EQ"}]}, profile["syscalls"])
+        self.assertNotIn("fcntl", profile["syscalls"][0]["names"])
+
+    def test_runtime_from_data(self):
+        m, rows = core.build_manifest(FIX / "stderr_only"), core.load_rows(FIX / "stderr_only")
+        names = seccomp.build(m, rows)["syscalls"][0]["names"]
+        for call in ("mmap", "munmap", "futex", "exit_group", "restart_syscall"):
+            self.assertIn(call, names)
+
+    def test_systemd(self):
+        code, out = run("seccomp", FIX / "stderr_only", "--format", "systemd")
+        self.assertEqual(code, 0)
+        self.assertIn("SystemCallFilter=", out)
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
+                   env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class Git(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        git(self.repo, "init", "-q", "-b", "main")
+        shutil.copytree(FIX / "greeter_v1", self.repo / "apps" / "greeter")
+        shutil.copytree(FIX / "stderr_only", self.repo / "apps" / "quiet")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "one")
+        shutil.copy(FIX / "greeter_v2" / "specs" / "Allows.antt", self.repo / "apps/greeter/specs/Allows.antt")
+        (self.repo / "README").write_text("unrelated\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "two")
+        self.cwd = os.getcwd()
+        os.chdir(self.repo)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+        self.tmp.cleanup()
+
+    def test_diff_revisions(self):
+        code, out = run("diff", "HEAD~1:apps/greeter", "HEAD:apps/greeter")
+        self.assertEqual(code, cli.EXIT_WIDER)
+        self.assertIn("greeting: open files: openat", out)
+
+    def test_diff_revision_against_tree(self):
+        self.assertEqual(run("diff", "HEAD:apps/greeter", "apps/greeter")[0], 0)
+
+    def test_review_sarif_markdown(self):
+        sarif, md = self.repo / "out.sarif", self.repo / "out.md"
+        code, out = run("review", "--base", "HEAD~1", "--head", "HEAD", "--sarif", sarif, "--markdown", md)
+        self.assertEqual(code, cli.EXIT_WIDER)
+        self.assertIn("apps/greeter", out)
+        self.assertNotIn("apps/quiet", out)  # untouched
+        data = json.loads(sarif.read_text())
+        results = data["runs"][0]["results"]
+        self.assertTrue(any(r["ruleId"] == "RF001" and "openat" in r["message"]["text"] for r in results))
+        loc = results[0]["locations"][0]["physicalLocation"]
+        self.assertEqual(loc["artifactLocation"]["uri"], "apps/greeter/specs/Allows.antt")
+        self.assertEqual(loc["region"]["startLine"], 7)
+        self.assertIn("➕", md.read_text())
+
+    def test_review_allow_wider(self):
+        self.assertEqual(run("review", "--base", "HEAD~1", "--head", "HEAD", "--allow-wider")[0], 0)
+
+    def test_review_with_policy(self):
+        pol = self.repo / "p.policy"
+        pol.write_text('forbid changing files in "greeting"\n')
+        code, out = run("review", "--base", "HEAD~1", "--head", "HEAD", "-p", pol, "--allow-wider")
+        self.assertEqual(code, cli.EXIT_WIDER)
+        self.assertIn("unlinkat", out)
+
+    def test_review_nothing_changed(self):
+        code, out = run("review", "--base", "HEAD", "--head", "HEAD")
+        self.assertEqual(code, 0)
+        self.assertIn("no Rattle crate changed", out)
+
+
+@unittest.skipUnless(shutil.which("ssh-keygen"), "needs ssh-keygen")
+class Signing(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        self.key = d / "key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.key)], check=True)
+        pub = (d / "key.pub").read_text().strip()
+        self.signers = d / "allowed_signers"
+        self.signers.write_text(f'alice@example.com namespaces="rattle-frost-approval" {pub}\n')
+        self.approval = d / "approval.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def approve(self):
+        return run("approve", FIX / "greeter_v1", "-o", self.approval, "--by", "alice", "--sign-with", self.key)
+
+    def test_signed_approval_checks(self):
+        self.assertEqual(self.approve()[0], 0)
+        code, out = run("check", FIX / "greeter_v1", "--approval", self.approval,
+                        "--allowed-signers", self.signers, "--signer", "alice@example.com")
+        self.assertEqual(code, 0, out)
+        self.assertIn("signature verified", out)
+
+    def test_tampered_approval_refused(self):
+        self.approve()
+        record = json.loads(self.approval.read_text())
+        record["approved_by"] = "mallory"
+        self.approval.write_text(json.dumps(record))
+        code, out = run("check", FIX / "greeter_v1", "--approval", self.approval,
+                        "--allowed-signers", self.signers, "--signer", "alice@example.com")
+        self.assertEqual(code, cli.EXIT_WIDER)
+        self.assertIn("doesn't verify", out)
+
+    def test_wrong_signer_refused(self):
+        self.approve()
+        code, _ = run("check", FIX / "greeter_v1", "--approval", self.approval,
+                      "--allowed-signers", self.signers, "--signer", "bob@example.com")
+        self.assertEqual(code, cli.EXIT_WIDER)
+
+    def test_unsigned_refused_when_signature_required(self):
+        run("approve", FIX / "greeter_v1", "-o", self.approval, "--by", "alice")
+        code, out = run("check", FIX / "greeter_v1", "--approval", self.approval,
+                        "--allowed-signers", self.signers, "--signer", "alice@example.com")
+        self.assertEqual(code, cli.EXIT_WIDER)
+        self.assertIn("isn't signed", out)
+
+
+class Report(unittest.TestCase):
+    def test_html(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = Path(d, "p.policy")
+            pol.write_text('forbid the network in "fetch"\nforbid files "/etc/*"\n')
+            out = Path(d, "r.html")
+            code, _ = run("report", FIX / "fetcher", "-p", pol, "-o", out)
+            self.assertEqual(code, 0)
+            page = out.read_text()
+            self.assertIn("<!doctype html>", page)
+            self.assertIn("/etc/fetcher.conf", page)
+            self.assertIn("chip unused", page)
+            self.assertNotIn("<script", page)
+
+
+class Mcp(unittest.TestCase):
+    def talk(self, *messages):
+        out = io.StringIO()
+        mcp.serve(io.StringIO("\n".join(json.dumps(m) for m in messages) + "\n"), out)
+        return [json.loads(l) for l in out.getvalue().splitlines()]
+
+    def test_handshake_and_tools(self):
+        replies = self.talk({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        self.assertEqual(len(replies), 2)
+        names = {t["name"] for t in replies[1]["result"]["tools"]}
+        self.assertEqual(names, {"explain", "diff", "why", "resources", "policy", "seccomp"})
+        self.assertFalse(names & {"approve", "sign", "check"})
+
+    def test_tool_call(self):
+        r = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "explain", "arguments": {"crate": str(FIX / "stderr_only")}}})
+        self.assertIn("standard error", r[0]["result"]["content"][0]["text"])
+
+    def test_policy_tool_gives_no_repair(self):
+        r = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "policy", "arguments": {"crate": str(FIX / "greeter_v2"),
+                                                                  "rules": 'forbid opening files in "greeting"'}}})
+        text = r[0]["result"]["content"][0]["text"]
+        self.assertIn("REFUSED", text)
+        self.assertNotIn("narrowest change", text)
+
+    def test_errors_dont_crash(self):
+        r = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "explain", "arguments": {"crate": "/nonexistent"}}},
+                      {"jsonrpc": "2.0", "id": 2, "method": "nope"})
+        self.assertEqual(len(r), 2)
+        self.assertIn("error", r[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

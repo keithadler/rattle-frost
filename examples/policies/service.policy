@@ -1,0 +1,18 @@
+# A long-running network service.
+
+require main to be limited             because "every binary we ship states its limit"
+require a table                        because "unlisted code may do anything"
+forbid starting processes
+forbid changing privileges
+forbid unrestricted paths except "tests"
+forbid foreign functions except "crc32"
+forbid unreadable limits               because "a limit nobody can read is no limit"
+
+allow only the network, descriptors, clocks in "server::net"
+forbid the network in "server::storage"
+forbid changing files in "server::net"
+
+# Read from source, not proved. They catch what Rattle's limits can't express.
+forbid files "/etc/shadow", "/root/*"
+forbid hosts "*.internal"
+forbid reading the environment "AWS_*", "*_TOKEN"

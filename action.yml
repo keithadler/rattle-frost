@@ -1,0 +1,56 @@
+name: rattle-frost review
+description: >-
+  Review the Rattle crates a pull request touches by what they may do: flag every
+  capability a change widens, check policy, and report on the diff with code scanning.
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  base:
+    description: The revision to compare against. Defaults to the pull request's base.
+    default: ${{ github.event.pull_request.base.sha || github.event.before }}
+  policy:
+    description: Policy files, one per line.
+    default: ""
+  allow-wider:
+    description: Report widened capabilities without failing the check.
+    default: "false"
+  sarif:
+    description: Where to write the SARIF report.
+    default: rattle-frost.sarif
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Review
+      id: review
+      shell: bash
+      env:
+        RF_BASE: ${{ inputs.base }}
+        RF_POLICY: ${{ inputs.policy }}
+        RF_ALLOW_WIDER: ${{ inputs.allow-wider }}
+        RF_SARIF: ${{ inputs.sarif }}
+        RF_HOME: ${{ github.action_path }}
+      run: |
+        args=(review --base "$RF_BASE" --head HEAD --sarif "$RF_SARIF" --markdown "$RUNNER_TEMP/rattle-frost.md")
+        while IFS= read -r p; do [ -n "$p" ] && args+=(-p "$p"); done <<< "$RF_POLICY"
+        [ "$RF_ALLOW_WIDER" = "true" ] && args+=(--allow-wider)
+        set +e
+        PYTHONPATH="$RF_HOME" python -m rfrost "${args[@]}"
+        status=$?
+        set -e
+        cat "$RUNNER_TEMP/rattle-frost.md" >> "$GITHUB_STEP_SUMMARY" || true
+        exit $status
+    - name: Upload to code scanning
+      if: always() && inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif }}
+        category: rattle-frost

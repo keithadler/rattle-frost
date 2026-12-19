@@ -1,0 +1,230 @@
+# Copyright 2026 Keith Adler
+# SPDX-License-Identifier: Apache-2.0
+
+"""Reviewing changes: git revisions, every crate a change touches, SARIF and Markdown.
+
+`REV:PATH` names a crate as it was at a git revision, read with `git archive`
+into a temporary folder, so nothing is checked out.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import subprocess
+import tarfile
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import core
+
+REV_SPEC = re.compile(r"^(?P<rev>[^:\s]+):(?P<path>.*)$")
+
+
+def git(repo: Path, *args: str, binary: bool = False):
+    out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {out.stderr.decode(errors='replace').strip()}")
+    return out.stdout if binary else out.stdout.decode()
+
+
+def repo_root(start: Path) -> Path:
+    return Path(git(start, "rev-parse", "--show-toplevel").strip())
+
+
+class Snapshot:
+    """A crate's folder as it was at REV, kept alive until closed."""
+
+    def __init__(self, repo: Path, rev: str, rel: str):
+        self.tmp = tempfile.TemporaryDirectory(prefix="rattle-frost-")
+        data = git(repo, "archive", "--format=tar", rev, "--", rel, binary=True)
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            safe = [m for m in tar.getmembers()
+                    if not m.name.startswith("/") and ".." not in Path(m.name).parts
+                    and (m.isfile() or m.isdir())]
+            try:
+                tar.extractall(self.tmp.name, members=safe, filter="data")
+            except TypeError:  # Python without extraction filters
+                tar.extractall(self.tmp.name, members=safe)
+        self.path = Path(self.tmp.name) / rel
+        commit = git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}").strip()
+        self.commit = commit
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+_snapshots: list[Snapshot] = []
+
+
+def is_rev_spec(arg: str, cwd: Path | None = None) -> bool:
+    if Path(arg).exists():
+        return False
+    m = REV_SPEC.match(arg)
+    if not m:
+        return False
+    try:
+        git(cwd or Path.cwd(), "rev-parse", "--verify", "--quiet", f"{m.group('rev')}^{{commit}}")
+        return True
+    except RuntimeError:
+        return False
+
+
+def manifest_of(arg: str, cwd: Path | None = None) -> dict:
+    """A manifest from a crate folder, an approval or manifest JSON, or REV:PATH."""
+    cwd = cwd or Path.cwd()
+    p = Path(arg)
+    if p.is_file() and p.suffix == ".json":
+        data = json.loads(p.read_text())
+        return data.get("manifest", data)
+    if is_rev_spec(arg, cwd):
+        m = REV_SPEC.match(arg)
+        top = repo_root(cwd)
+        rel = str((cwd / m.group("path")).resolve().relative_to(top)) if m.group("path") else "."
+        snap = Snapshot(top, m.group("rev"), rel)
+        _snapshots.append(snap)
+        rows = core.load_rows(top / rel)
+        manifest = core.build_manifest(snap.path, rows=rows)
+        manifest["commit"] = snap.commit
+        manifest["path"] = str(top / rel)
+        manifest["revision"] = m.group("rev")
+        return manifest
+    return core.build_manifest(p)
+
+
+def close_snapshots():
+    while _snapshots:
+        _snapshots.pop().close()
+
+
+# ---------------------------------------------------------------------------
+# Structured comparison.
+
+@dataclass
+class Change:
+    scope: str             # "main", a table path, or a function
+    gained: set = field(default_factory=set)
+    lost: set = field(default_factory=set)
+    note: str | None = None
+    file: str | None = None
+    line: int | None = None
+
+
+def changes(old: dict, new: dict, rows: dict) -> list[Change]:
+    out = []
+    everything = set(core.Universe(rows).all)
+    if old["program"]["kind"] != "library" or new["program"]["kind"] != "library":
+        a, b = set(old["program"].get("atoms", [])), set(new["program"].get("atoms", []))
+        if a != b:
+            file, line = _split_where(new["program"].get("where"))
+            out.append(Change("main", b - a, a - b, file=file, line=line))
+    old_t, new_t = core.table_by_path(old), core.table_by_path(new)
+    lines = {e["path"]: e.get("line") for e in new["table"]["entries"]}
+    for path in sorted(set(old_t) | set(new_t)):
+        a = core.resolve(path, old_t, everything) if old["table"]["present"] else everything
+        b = core.resolve(path, new_t, everything) if new["table"]["present"] else everything
+        if a != b:
+            out.append(Change(path, b - a, a - b, file="specs/Allows.antt", line=lines.get(path)))
+    old_out = {o["function"] for o in old["outside_table"]}
+    for o in new["outside_table"]:
+        if o["function"] not in old_out:
+            file, line = _split_where(o["where"])
+            out.append(Change(o["function"], note=f"now outside the table: {o['reason']}", file=file, line=line))
+    for name in sorted(set(new["foreign"]) - set(old["foreign"])):
+        out.append(Change(name, note="new foreign function, taken on trust"))
+    return out
+
+
+def _split_where(where: str | None) -> tuple[str | None, int | None]:
+    if not where or ":" not in where:
+        return where, None
+    f, _, l = where.rpartition(":")
+    return f, int(l) if l.isdigit() else None
+
+
+def is_wider(c: Change) -> bool:
+    return bool(c.gained) or bool(c.note)
+
+
+def describe_change(c: Change, rows: dict, wider: bool = True) -> list[str]:
+    if c.note:
+        return [f"{c.scope}: {c.note}"]
+    atoms = c.gained if wider else c.lost
+    return [f"{c.scope}: {line}" for line in core.describe_atoms(atoms, rows)] if atoms else []
+
+
+# ---------------------------------------------------------------------------
+# Every crate a change touches.
+
+def crate_of(path: Path, top: Path) -> Path | None:
+    for parent in [path.parent, *path.parent.parents]:
+        if parent == top.parent:
+            return None
+        src = parent / "src"
+        if (parent / "specs" / "Allows.antt").exists() or (src.is_dir() and any(src.glob("*.rt"))):
+            return parent
+        if parent == top:
+            return None
+    return None
+
+
+def changed_crates(top: Path, base: str, head: str | None) -> list[str]:
+    args = ["diff", "--name-only", base] + ([head] if head else [])
+    names = [n for n in git(top, *args).splitlines() if n.endswith((".rt", ".antt", "BUILD.bazel"))]
+    crates = set()
+    for n in names:
+        c = crate_of(top / n, top)
+        if c is None and head:
+            # Deleted or not in the working tree: guess by folder shape.
+            parts = Path(n).parts
+            if "src" in parts:
+                c = top.joinpath(*parts[:parts.index("src")])
+            elif "specs" in parts:
+                c = top.joinpath(*parts[:parts.index("specs")])
+        if c is not None:
+            crates.add(str(c.relative_to(top)))
+    return sorted(crates)
+
+
+# ---------------------------------------------------------------------------
+# SARIF and Markdown.
+
+RULES = [
+    {"id": "RF001", "name": "WidenedCapability",
+     "shortDescription": {"text": "A change lets code do more than before"},
+     "fullDescription": {"text": "The new version may make system calls or take effects that the old "
+                                 "version could not. Each is proved, so the build passes: a person has to "
+                                 "decide whether the wider capability is wanted."},
+     "defaultConfiguration": {"level": "error"}},
+    {"id": "RF002", "name": "PolicyViolation",
+     "shortDescription": {"text": "A policy rule doesn't hold"},
+     "defaultConfiguration": {"level": "error"}},
+    {"id": "RF003", "name": "PolicyViolationFromSource",
+     "shortDescription": {"text": "A policy rule about the source doesn't hold (not proved)"},
+     "defaultConfiguration": {"level": "warning"}},
+]
+
+
+def sarif(results: list[dict]) -> dict:
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "rattle-frost", "version": core.VERSION,
+                                "informationUri": "https://github.com/keithadler/rattle-frost",
+                                "rules": RULES}},
+            "results": results,
+        }],
+    }
+
+
+def sarif_result(rule: str, message: str, uri: str | None, line: int | None) -> dict:
+    r = {"ruleId": rule, "level": "warning" if rule == "RF003" else "error", "message": {"text": message}}
+    if uri:
+        loc = {"physicalLocation": {"artifactLocation": {"uri": uri}}}
+        if line:
+            loc["physicalLocation"]["region"] = {"startLine": line}
+        r["locations"] = [loc]
+    return r

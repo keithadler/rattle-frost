@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rattle-frost"
+version = "0.2.0"
+description = "A frost-style review layer over Rattle's proved limits: plain-English capability manifests, capability diffs, policy, signed approvals and seccomp filters."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Keith Adler" }]
+keywords = ["rattle", "formal-verification", "seccomp", "capabilities", "code-review", "policy", "sandbox"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/keithadler/rattle-frost"
+Issues = "https://github.com/keithadler/rattle-frost/issues"
+
+[project.scripts]
+rattle-frost = "rfrost.cli:main"
+
+[tool.setuptools]
+packages = ["rfrost"]
+
+[tool.setuptools.package-data]
+rfrost = ["data/*.json"]

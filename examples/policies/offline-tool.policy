@@ -1,0 +1,11 @@
+# A command-line tool that reads input and writes output, and nothing else.
+
+require main to be limited
+forbid the network                     because "this tool never talks to anything"
+forbid starting processes
+forbid changing privileges
+forbid changing files
+forbid unrestricted paths
+forbid foreign functions
+forbid unused allowances               # read from source: flags calls nothing seems to need
+forbid computed paths                  # read from source: every file it touches is named

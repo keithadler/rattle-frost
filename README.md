@@ -1,36 +1,90 @@
 # rattle-frost
 
-A [frost](https://github.com/keithadler/frost)-style review layer for
-[Rattle](https://github.com/anthropics/rattle), Anthropic's verified
-Rust-like language.
+[![CI](https://github.com/keithadler/rattle-frost/actions/workflows/ci.yml/badge.svg)](https://github.com/keithadler/rattle-frost/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
 
-Rattle proves what a program does, down to the x86 bytes. It can also prove
-which system calls the code makes. But those limits are written as AnTT
-lambda terms spread across `spec` clauses and `specs/Allows.antt`, and
-nothing compares one version's limits with the next. If an AI regenerates
-both the code and its limits, a widened permission still comes out "proved".
+**A review layer for [Rattle](https://github.com/anthropics/rattle) programs:
+what the proofs allow, said in plain English, compared between versions,
+checked against policy, signed by a person, and enforced by the kernel.**
 
-This prototype reads the limits those proofs cover and does four frost
-things with them:
+Rattle proves what a program does, down to the x86 bytes it runs. It can also
+prove which system calls the program makes. But those limits are AnTT lambda
+terms, spread across `spec` clauses and `specs/Allows.antt` tables, and
+nothing compares one version's limits with the next. When an AI writes both
+the code and its limits, a wider permission is proved just as well as a
+narrow one, and the build passes either way.
 
-| Command | What it does |
+rattle-frost brings the ideas of [frost](https://github.com/keithadler/frost)
+to Rattle. It reads the limits a crate's proofs cover and turns them into
+something a person can review and a machine can enforce:
+
+| | |
 |---|---|
-| `explain CRATE` | Prints a manifest in plain English: what `main` may do (proved, and carried to the executable), what each path in the crate's table may do, and what the table doesn't cover (foreign and async functions, and functions with IO contracts). |
-| `diff OLD NEW` | Compares two versions by what they may do, at `main` and at each path of the table. Exits 3 if the new version may do more. |
-| `approve CRATE -o FILE --by NAME` / `check CRATE --approval FILE` | Records what a crate may do today, then refuses any later version that may do more. An unattended run (`--automated` or `RATTLE_FROST_AUTOMATED=1`) can't approve its own capabilities. |
-| `seccomp CRATE [--log]` | Turns `main`'s proved limit into a Docker/OCI seccomp profile, with an argument filter where the limit fixes a descriptor (`call_on "write" 2` becomes "write, only to fd 2"). It refuses when `main` has no limit, because there's nothing proved to enforce. |
+| **`explain`** | A manifest in plain English: what `main` may do (proved), what each module may do, and what no limit covers. |
+| **`diff`** | Compares two versions by capability, not text. Works on folders, saved manifests, or any git revision (`main:crates/server`). |
+| **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
+| **`policy`** | Business rules (`forbid the network in "parser"`) that explain themselves when they fire, plus site policy no project can loosen. |
+| **`why`** | For each allowed call, the line of source that seems to need it, and the calls nothing seems to need. |
+| **`approve`**, **`check`** | Binds a person's approval to what the crate may do, signed with any SSH key. A version that may do more is refused. |
+| **`seccomp`** | Turns `main`'s proved limit into a kernel filter that also fixes argument values where Rattle does. |
+| **`report`** | A single-file HTML audit page. |
+| **`mcp`** | All the read-only tools over the Model Context Protocol, for agents. |
 
-Python 3.10+, standard library only. It reads source and never runs Rattle.
+Pure Python 3.10+, standard library only. It reads source and never runs
+Rattle.
 
-## Example
+> rattle-frost is an independent project. It is not affiliated with or
+> endorsed by Anthropic, and Rattle itself is a research preview: see its
+> [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
-Rattle's own `tests/programs/allowing/logs`:
+## Contents
+
+- [Install](#install)
+- [A tour](#a-tour)
+- [Policy](#policy)
+- [In CI](#in-ci)
+- [Approvals](#approvals)
+- [Kernel filters](#kernel-filters)
+- [For agents](#for-agents)
+- [What is proved and what isn't](#what-is-proved-and-what-isnt)
+- [How it reads Rattle](#how-it-reads-rattle)
+- [What Rattle would need for the rest](#what-rattle-would-need-for-the-rest)
+- [Development](#development)
+
+## Install
+
+```bash
+pip install git+https://github.com/keithadler/rattle-frost@v0.2.0
+```
+
+Or run it from a checkout, with no install:
+
+```bash
+git clone https://github.com/keithadler/rattle-frost
+python3 rattle-frost/rattle_frost.py explain path/to/crate
+```
+
+Point it at a crate folder: the one that holds `src/` and, if it has one,
+`specs/Allows.antt`. Inside a Rattle checkout it reads Rattle's own call
+tables. Elsewhere it uses the copy it ships with.
+
+## A tour
+
+Every example below runs on crates from Rattle's own test suite.
+
+### What may this program do?
+
+`tests/programs/allowing/logs` writes "ok" to standard error, and its `main`
+carries a limit:
 
 ```text
+$ rattle-frost explain rattle/tests/programs/allowing/logs
+
 PROGRAM (src/main.rt:10): proved of main, and carried to the executable
   limit: call_on "write" 2
   It may:
-  - write to open descriptors (...): write on descriptor 2 (standard error)
+  - write to open descriptors (a file, pipe, socket or terminal it already holds): write on descriptor 2 (standard error)
   - start threads
   - map and remap memory pages
   - unmap memory pages
@@ -38,13 +92,28 @@ PROGRAM (src/main.rt:10): proved of main, and carried to the executable
   It never does these, and that is proved:
   - panic (print a message to standard error and exit)
   - abort when the heap runs out
+  note: The verdict ignores bans on mapping pages, threads and waits, so those are listed as possible.
 ```
 
-Rattle's `tests/programs/allowing/system`, after adding `"openat", "unlinkat"`
-to the `greeting` module's allowance:
+Threads and memory pages are listed even though the limit doesn't mention
+them. That's not a mistake: Rattle's verdict covers system calls, panics and
+the heap abort, and ignores bans on the rest. The manifest says only what the
+proof says.
+
+### What changed?
+
+Take `tests/programs/allowing/system` and add two calls to the `greeting`
+module's allowance, a module whose only job is to say hello over a socket:
+
+```diff
+-  ("greeting", calls_named [ "socket", "connect", "sendto", "close" ]),
++  ("greeting", calls_named [ "socket", "connect", "sendto", "close", "openat", "unlinkat" ]),
+```
+
+The new limit is proved, so the build passes. This doesn't:
 
 ```text
-$ rattle-frost diff system system-edited
+$ rattle-frost diff before/system after/system
 WIDER: the new version may also
   + greeting: create, change or delete files: unlinkat
   + greeting: open files: openat
@@ -52,90 +121,304 @@ $ echo $?
 3
 ```
 
-The module that should only send "hello" over a socket can now open and
-delete files, and the build still passes, because the new limit is proved
-too. This catches that. Comparing on `main` alone wouldn't: `main` there is
-`#[unconfined]`, so it reads "anything" both before and after.
+Comparing on `main` alone would miss it. That program's `main` is
+`#[unconfined]`, so it reads as "anything" both before and after. The diff
+checks every path in the table the way Rattle resolves it: the longest
+listed path decides, and a path that leaves the table falls back to its
+parent.
 
-## How it reads a limit
+Any git revision works on either side, with nothing checked out:
 
-Every reading is an upper bound. A word, call name or form it can't read
-counts as "anything", never as "nothing", and the manifest says so.
+```bash
+rattle-frost diff main:crates/server HEAD:crates/server
+rattle-frost diff v1.4.0:crates/server crates/server
+```
 
-- **`main`'s `spec { λ run. limited_to (λ _. BODY) this-clauses run }`.**
-  BODY uses the words from `logic/generated/src/Prelude/Allowed.antt`:
+### Why is each call allowed?
+
+```text
+$ rattle-frost why after/system --suggest
+
+greeting (Allows.antt:13): calls_named [ "socket", "connect", "sendto", "close", "openat", "unlinkat" ]
+  close: greeting::greet -> TcpStream::connect (line 30) -> std::net::tcp::impl-TcpStream::connect  [strong]
+  connect: greeting::greet -> TcpStream::connect (line 30) -> std::net::tcp::impl-TcpStream::connect  [strong]
+  openat: no call in this path matched it  <- check it; it may be unneeded, or reached through generic code
+  sendto: greeting::greet -> .write_all (line 30) -> std::net::socket::impl-Write-for-Socket::write_all  [possible]
+  socket: greeting::greet -> TcpStream::connect (line 30) -> std::net::tcp::impl-TcpStream::connect  [strong]
+  unlinkat: no call in this path matched it  <- check it; it may be unneeded, or reached through generic code
+  allowance matching what was found: calls_named [ "close", "connect", "sendto", "socket" ]
+```
+
+`why` matches each call site against the standard library's own table,
+follows calls between the crate's functions, and labels every match:
+**strong** (`TcpStream::connect`), **likely** (a bare function name) or
+**possible** (a method on a receiver it can't see). It's how a reviewer finds
+an allowance nothing needs. That's frost's "approved but unused" signal: the
+first sign that a permission was granted for something that never happened.
+
+`resources` lists the files, hosts and environment variables the source
+names. No Rattle limit can say these, because a limit can't reach a text
+argument:
+
+```text
+$ rattle-frost resources after/system
+  environment  ALLOWING                         env::var in quiet::is_asked (main.rt:9)
+  arguments    command-line arguments           env::args in quiet::is_asked (main.rt:8)
+  host         127.0.0.1:<computed port>        SocketAddr::from in greeting::greet (main.rt:30)
+```
+
+## Policy
+
+A policy is a text file of rules. Each rule can say why it exists, and the
+reason is printed when it fires:
+
+```text
+$ cat greeting.policy
+allow only the network, descriptors in "greeting"  because "greeting only says hello"
+
+$ rattle-frost policy after/system -p greeting.policy
+policy greeting.policy sha256:e8b073d3f731a0c3
+REFUSED: 1 finding
+
+  greeting.policy:1  allow only the network, descriptors in "greeting"  because "greeting only says hello"
+    in "greeting" it may also create, change or delete files: unlinkat; open files: openat  (specs/Allows.antt:13)
+    because: greeting only says hello
+    narrowest change: take openat, unlinkat out of the allowance at specs/Allows.antt:13. Deleting this rule instead would allow all of it.
+```
+
+### Rules
+
+| Rule | Holds when |
+|---|---|
+| `require main to be limited` / `total` | `main` carries a limit this tool can read, or is `#[total]` |
+| `require a table` | `specs/Allows.antt` exists and has a `""` entry, so no code is unlisted |
+| `forbid CAPABILITY [in "PATH"]` | nothing anywhere, or under `PATH`, may use it |
+| `forbid calls "a", "b" [in "PATH"]` | the same, for named calls |
+| `allow only CAPABILITY, ... [and calls "x"] in "PATH"` | code under `PATH` may use nothing else |
+| `forbid unrestricted paths [except "p"]` | no table entry is `unrestricted` |
+| `at most N unrestricted paths` | |
+| `forbid foreign functions [except "f"]` | no foreign function is taken on trust |
+| `forbid unreadable limits` | every limit could be read, and none was counted as "anything" |
+| `forbid unused allowances` | *(source)* every allowed call matched something |
+| `forbid files "GLOB", ...` | *(source)* no literal path matches |
+| `forbid hosts "GLOB", ...` | *(source)* no literal host matches |
+| `forbid reading the environment "GLOB", ...` | *(source)* no literal variable name matches |
+| `forbid computed paths` / `hosts` | *(source)* every path or host is a literal |
+
+Capabilities: `the network`, `opening files`, `changing files`,
+`file metadata`, `reading`, `writing`, `descriptors`, `starting processes`,
+`changing privileges`, `randomness`, `clocks`, `sleeping`, `identity`,
+`other system calls`, `any system call`, `panics`, `heap aborts`, `threads`.
+
+Rules marked *(source)* are checked against what the source names, which no
+proof covers. Their findings say so, and code scanning shows them as warnings
+rather than errors.
+
+When `main` has no limit, a `forbid` rule fires everywhere, and the finding
+says why: nothing limits it, so nothing proves it doesn't. That's on purpose.
+The way to clear it is a limit on `main`.
+
+### Starting and site policy
+
+The hardest policy to write is the first one, so `policy-from` writes it
+from what the crate does today. Every rule in it holds now, and keeps holding
+until a change widens the crate:
+
+```bash
+rattle-frost policy-from crates/server -o crates/server/server.policy
+```
+
+Every file in `/etc/rattle-frost/policy.d/*.policy` (or
+`$RATTLE_FROST_POLICY_DIR`) applies to every check on the host, whether or
+not anyone passes `-p`. Site rules add to a project's rules and can't be
+removed by it. Every policy applied is named, with its digest, in the output.
+
+Under `--automated`, and always over MCP, a refusal names no repair. An agent
+that is handed the exact edit that clears its own refusal has been handed the
+instructions for widening its own bounds.
+
+Two complete examples are in [`examples/policies`](examples/policies).
+
+## In CI
+
+`review` finds every Rattle crate a change touches, compares each with the
+base revision, and checks policy on the result:
+
+```bash
+rattle-frost review --base origin/main -p server.policy \
+  --sarif rattle-frost.sarif --markdown summary.md
+```
+
+It exits 3 if any crate may do more than before, or if a proved policy rule
+fails. `--allow-wider` reports the widening without failing.
+
+As a GitHub Action, it puts each widened capability on the line of
+`Allows.antt` that widened it, in the pull request's diff:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - uses: keithadler/rattle-frost@v0.2.0
+    with:
+      policy: |
+        policies/service.policy
+```
+
+Inputs: `base` (defaults to the pull request's base), `policy`,
+`allow-wider`, `sarif`, `upload-sarif`. The Markdown summary goes to the job
+summary. A full workflow is in
+[`examples/github-workflow.yml`](examples/github-workflow.yml).
+
+## Approvals
+
+An approval records what a crate may do on the day a person signed off:
+
+```bash
+rattle-frost approve crates/server -o server.approval.json --by "Keith Adler" \
+  --sign-with ~/.ssh/id_ed25519
+```
+
+From then on, `check` refuses any version that may do more, and says what:
+
+```bash
+rattle-frost check crates/server --approval server.approval.json \
+  --allowed-signers .github/allowed_signers --signer keith@example.com
+```
+
+- **It binds by capability, not by text.** A rewrite that does no more passes.
+  A one-line change that opens files is refused.
+- **Signatures use `ssh-keygen -Y`,** so any SSH key works, and an
+  `allowed_signers` file lists whom a host trusts. Verification never
+  degrades: an unsigned, tampered or unverifiable approval is refused.
+- **An unattended run can't approve.** `--automated`, or
+  `RATTLE_FROST_AUTOMATED=1`, refuses `approve`. A repair loop that can
+  approve is one that approves its own escalation.
+
+`report --approval FILE` puts the comparison at the top of the HTML report.
+
+## Kernel filters
+
+Rattle's proof ends at a model of x86 and Linux, and it trusts a few things
+it can't check: foreign functions, the compiler's front end, and the
+runtime. A seccomp filter built from the proof confines those anyway:
+
+```bash
+rattle-frost seccomp crates/server --log > server.seccomp.json      # first run: log only
+rattle-frost seccomp crates/server > server.seccomp.json            # then enforce
+docker run --security-opt seccomp=server.seccomp.json ...
+rattle-frost seccomp crates/server --format systemd                 # SystemCallFilter= lines
+```
+
+Where Rattle fixes an argument, the filter does too:
+
+| Rattle's limit | The filter allows |
+|---|---|
+| `call_on "write" 2` | `write`, only on descriptor 2 |
+| `call_named "fcntl_getfd"` | `fcntl`, only with command `F_GETFD` |
+| `call_named "setsockopt_nodelay"` | `setsockopt`, only `SOL_TCP` / `TCP_NODELAY` |
+| `call_named "recvfrom_no_address"` | `recvfrom`, only with a null address |
+
+The argument values come from Rattle's own `commands` table and its x86
+model's constants, for all 104 command rows. The runtime's own calls come
+from Rattle's `left_out` list plus the ones its threat model names. It
+refuses to write a filter for a `main` with no limit, because there's
+nothing proved to enforce.
+
+**Check a new filter with `--log` first.** The runtime list hasn't been
+tested against a real Rattle binary.
+
+## For agents
+
+```bash
+rattle-frost mcp
+```
+
+This serves `explain`, `diff`, `why`, `resources`, `policy` and `seccomp`
+over MCP on stdio. Every tool only reads. There's no tool to approve, sign or
+write anything: the decision to widen what code may do stays with a person,
+and a server that approved on request would hand it back to the machine.
+
+## What is proved and what isn't
+
+| Claim | Source |
+|---|---|
+| What `main` may do: system calls, panics, heap aborts | **Proved**, and carried to the executable, when the build passes |
+| What each path in `specs/Allows.antt` may do | **Proved** as part of the crate's theorem |
+| Threads, memory mapping and waits | Never claimed banned: the verdict ignores those bans |
+| `why`, `resources`, rules marked *(source)* | **Read from source.** Matched by name, not proved |
+| Which files, paths, hosts or ports | **Not proved by anything.** Rattle's limits don't reach text arguments |
+| Foreign functions | **Taken on trust.** Listed so you know which ones |
+| That the build passed | **Not checked.** Run rattle-frost after a passing build, never instead of one |
+
+Everything this tool can't read counts as "anything", never as "nothing". A
+limit word it doesn't know, a call name it can't find, or a spec in a form it
+doesn't recognize makes the manifest louder, and the manifest says why.
+
+## How it reads Rattle
+
+- **`main`'s limit**, `spec { λ run. limited_to (λ _. BODY) this-clauses run }`.
+  BODY uses the words in `logic/generated/src/Prelude/Allowed.antt`:
   `no_effects`, `any_effects`, `system_calls`, `panics`, `spawns`,
   `futexes`, `maps_pages`, `unmaps_pages`, `runs_out_of_heap`,
-  `call_named`, `call_on`, `all_but`, `only_if`, `panics_only_if` and `∪`.
-- **The program's verdict covers system calls, panics and the heap's abort
-  only.** Rattle's threat model says it ignores bans on mapping, spawning
-  and waiting, so the manifest always lists those as possible.
+  `call_named`, `call_on`, `all_but`, `only_if`, `panics_only_if`, and `∪`.
 - **`#[total]` on `main`** means no IO, no panic and no heap abort.
-- **An IO contract on `main`** (`always io { ... }`) is an AnTT predicate.
-  This tool prints it and counts it as "anything". It may be very tight
-  (zlib's is), but a person has to read it.
-- **`specs/Allows.antt`** entries map to Rattle's allowances: `no_more`,
-  `heap_aborts`, `fallible_allocations`, `allocations`, `calls_named [...]`
-  and `unrestricted`. As in Rattle, the longest listed path decides, and a
-  function under no listed path may do anything.
-- **Call names** come from `Rows.antt` and the `vetted` list in `Calls.antt`
-  of the Rattle checkout that holds the crate, or from the bundled
-  `rows.json` (Rattle commit `3237c14`, 301 names).
+- **An IO contract** (`always io { ... }`) is an AnTT predicate. The manifest
+  shows it and counts it as "anything". It may be very tight, as zlib's is,
+  but a person has to read it.
+- **`specs/Allows.antt`** entries are read as Rattle reads them: `no_more`,
+  `heap_aborts`, `fallible_allocations`, `allocations`,
+  `calls_named [...]` and `unrestricted`, resolved by the longest listed
+  path.
+- **Call names** come from `Rows.antt` and `Calls.antt`'s `vetted` list in
+  the Rattle checkout that holds the crate, or from the bundled copy (Rattle
+  commit `3237c14`: 301 names, 104 with fixed arguments).
 
-## What it can't tell you
-
-- **Which files, paths, hosts or ports.** Rattle's limits fix only a call's
-  name and its number arguments. "Open files" means any file.
-- **The runtime's own calls** (memory, threads, startup, exit) are outside
-  every limit.
-- **Foreign functions** are taken at their word. They're listed so you
-  know which ones.
-- **Whether the build passed.** A limit is proved only when the crate's
-  proofs check. Run this after a passing build, never instead of one.
-- **The source reader is regex-based,** not Rattle's parser. It reads every
-  one of the ~990 crate folders in the Rattle repo without an error, but a
-  new syntax form could slip past it. Anything it can't read counts as
-  "anything", so the error is always toward a louder manifest.
-
-## The seccomp profile is a starting point
-
-The profile allows the calls `main`'s limit names, plus a list of calls the
-hosted runtime makes outside any limit (`RUNTIME_BASELINE`). That list comes
-from Rattle's threat model and a static musl startup. **It hasn't been
-checked against a real Rattle binary**: run it with `--log` first, read the
-audit log, then switch to the enforcing default.
-
-Where a Rattle row is one command of a call, such as `fcntl_getfd`, the
-profile allows the whole call (`fcntl`) and lists that in
-`comment.widened`. Narrowing those with argument filters is the next step.
+The source reader is regex-based, not Rattle's parser. It reads all 993
+crate folders in the Rattle repository without an error, and a starter policy
+written for each one holds on it. In about 27 seconds for all of them,
+`why` reports no strong "needed but not allowed" match on any crate outside
+Rattle's own standard library. Inside std, it reports 11, all from impl
+paths that std's table names more finely than source shows.
 
 ## What Rattle would need for the rest
 
-These are proposals for Rattle, not something a tool outside it can add:
+These need changes in Rattle itself; a tool outside it can't add them:
 
 1. **Limits on text arguments.** `call_named "openat"` can't say "only under
-   `/var/data`". The path is a C string in the model, and nothing in the
-   limit language reaches it. Frost's file and host rules need that.
+   `/var/data`", and the path is where the risk is. With that, the
+   *(source)* rules above could become proved.
 2. **One effect system.** Rattle's README lists this as an open question.
    Panics, termination, system calls and IO contracts each have their own
    mechanism today, which is why this tool needs four readers.
-3. **A legible form of an IO contract.** zlib's `OnCourse` predicate is
-   exact and unreadable. A small vocabulary that compiles to AnTT ("reads
-   standard input, writes standard output, exits 0 or 2") would let this
-   manifest show it instead of saying "a person has to read it".
-4. **The runtime's calls as data.** A list of the runtime's own calls,
-   generated with the build, would make the seccomp profile exact.
+3. **A legible form of an IO contract.** A small vocabulary that compiles to
+   AnTT ("reads standard input, writes standard output, exits 0 or 2") would
+   let a manifest show zlib's contract instead of saying a person has to
+   read it.
+4. **The runtime's calls as build output.** A list generated with each build
+   would make the seccomp filter exact.
 
-## Tests
+## Development
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-22 tests on small synthetic crates in `tests/fixtures`. They cover the
-limit parser, manifests, diff, approvals and seccomp.
+60 tests: the limit parser, manifests, the source analysis, every policy
+rule, seccomp argument filters, git revisions and `review` against a
+throwaway repository, SARIF, signing with a real SSH key (including
+tampering and the wrong signer), the HTML report, and the MCP protocol.
+
+Exit status is the same everywhere: `0` fine, `3` wider than approved or a
+policy refused it, `2` refused to produce output, `1` an error.
 
 ## License
 
-MIT. `rows.json` is a list of call names extracted from Rattle, which is
-Apache-2.0; see `NOTICE`.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The bundled
+call tables in `rfrost/data` are derived from Rattle, Copyright 2026
+Anthropic PBC, also under Apache 2.0.

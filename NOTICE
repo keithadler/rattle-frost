@@ -1,4 +1,20 @@
-rows.json lists system-call names extracted from Rattle
-(https://github.com/anthropics/rattle, commit 3237c1496bb7566637d2bacf51c67d8c984d4e56),
-files rattle/logic/linux/calls/src/Rows.antt and Calls.antt.
-Copyright 2026 Anthropic PBC. Licensed under the Apache License, Version 2.0.
+rattle-frost
+Copyright 2026 Keith Adler
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes data derived from Rattle (https://github.com/anthropics/rattle),
+Copyright 2026 Anthropic PBC, licensed under the Apache License, Version 2.0:
+
+  data/rows.json        system-call names, their Linux calls and the argument
+                        values of commands, from rattle/logic/linux/calls/src/
+                        Rows.antt and Calls.antt, and x86-model/x86-user/antt/
+                        X86User/Abi/Commands.antt
+  data/std_index.json   the allowance tables of Rattle's standard library, from
+                        rattle/library/{std,core,alloc}/specs/Allows.antt
+
+Both were extracted at Rattle commit 3237c1496bb7566637d2bacf51c67d8c984d4e56.
+
+rattle-frost is an independent project. It is not affiliated with, endorsed
+by, or supported by Anthropic. "Rattle" refers to Anthropic's language of that
+name, which this tool reads.

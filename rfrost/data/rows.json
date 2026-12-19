@@ -1,6 +1,18 @@
 {
  "commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
  "rows": {
+  "__runtime__": {
+   "calls": [
+    "mmap",
+    "munmap",
+    "clone",
+    "exit",
+    "futex",
+    "rt_sigaction",
+    "restart_syscall"
+   ],
+   "linux": ""
+  },
   "accept": {
    "arguments": "tested",
    "linux": "accept"
@@ -79,6 +91,12 @@
   },
   "close_range_cloexec": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 2,
+    "values": [
+     4
+    ]
+   },
    "linux": "close_range"
   },
   "connect": {
@@ -111,14 +129,32 @@
   },
   "epoll_ctl_add": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1
+    ]
+   },
    "linux": "epoll_ctl"
   },
   "epoll_ctl_del": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     2
+    ]
+   },
    "linux": "epoll_ctl"
   },
   "epoll_ctl_mod": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     3
+    ]
+   },
    "linux": "epoll_ctl"
   },
   "epoll_pwait": {
@@ -187,62 +223,152 @@
   },
   "fcntl_add_seals": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1033
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_dupfd": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_dupfd_cloexec": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1030
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_get_seals": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1034
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_getfd": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_getfl": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     3
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_getlk": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     5
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_getpipe_sz": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1032
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_ofd_getlk": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     36
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_ofd_setlk": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     37
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_ofd_setlkw": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     38
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_setfd": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     2
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_setlk": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_setlkw": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     7
+    ]
+   },
    "linux": "fcntl"
   },
   "fcntl_setpipe_sz": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1031
+    ]
+   },
    "linux": "fcntl"
   },
   "fdatasync": {
@@ -379,114 +505,310 @@
   },
   "getsockopt_broadcast": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     6
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_error": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     4
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ip_multicast_loop": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     34
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ip_multicast_ttl": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     33
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ip_ttl": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     2
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ipv6_multicast_hops": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     18
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ipv6_multicast_loop": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     19
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ipv6_unicast_hops": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     16
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_ipv6_v6only": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     26
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_keepalive": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     9
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_keepcnt": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     6
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_keepidle": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     4
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_keepintvl": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     5
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_linger": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     13
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_nodelay": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     1
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_peercred": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     17
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_quickack": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     12
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_rcvbuf": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     8
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_rcvtimeo": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     20
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_reuseaddr": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     2
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_reuseport": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     15
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_rto_max_ms": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     44
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_rto_min_us": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     45
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_sndbuf": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     7
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_sndtimeo": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     21
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_tcp_info": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     11
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_type": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     3
+    ]
+   },
    "linux": "getsockopt"
   },
   "getsockopt_user_timeout": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     18
+    ]
+   },
    "linux": "getsockopt"
   },
   "gettid": {
@@ -527,26 +849,62 @@
   },
   "ioctl_ficlone": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1074041865
+    ]
+   },
    "linux": "ioctl"
   },
   "ioctl_fionbio": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     21537
+    ]
+   },
    "linux": "ioctl"
   },
   "ioctl_fionread": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     21531
+    ]
+   },
    "linux": "ioctl"
   },
   "ioctl_tcgets": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     21505
+    ]
+   },
    "linux": "ioctl"
   },
   "ioctl_tiocgwinsz": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     21523
+    ]
+   },
    "linux": "ioctl"
   },
   "ioctl_tiocoutq": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     21521
+    ]
+   },
    "linux": "ioctl"
   },
   "ioprio_get": {
@@ -555,22 +913,52 @@
   },
   "kcmp_file": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 2,
+    "values": [
+     0
+    ]
+   },
    "linux": "kcmp"
   },
   "keyctl_get_keyring_id": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 0,
+    "values": [
+     0
+    ]
+   },
    "linux": "keyctl"
   },
   "keyctl_read": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 0,
+    "values": [
+     11
+    ]
+   },
    "linux": "keyctl"
   },
   "landlock_add_rule_net_port": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     2
+    ]
+   },
    "linux": "landlock_add_rule"
   },
   "landlock_add_rule_path_beneath": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1
+    ]
+   },
    "linux": "landlock_add_rule"
   },
   "landlock_create_ruleset": {
@@ -683,10 +1071,22 @@
   },
   "msgctl_rmid": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0
+    ]
+   },
    "linux": "msgctl"
   },
   "msgctl_stat": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     2
+    ]
+   },
    "linux": "msgctl"
   },
   "msgget": {
@@ -747,26 +1147,62 @@
   },
   "prctl_get_dumpable": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     3
+    ]
+   },
    "linux": "prctl"
   },
   "prctl_get_name": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     16
+    ]
+   },
    "linux": "prctl"
   },
   "prctl_get_no_new_privs": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     39
+    ]
+   },
    "linux": "prctl"
   },
   "prctl_set_dumpable": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     4
+    ]
+   },
    "linux": "prctl"
   },
   "prctl_set_name": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     15
+    ]
+   },
    "linux": "prctl"
   },
   "prctl_set_no_new_privs": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     38
+    ]
+   },
    "linux": "prctl"
   },
   "pread64": {
@@ -803,10 +1239,22 @@
   },
   "quotactl_fd_get_user": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     2147485440
+    ]
+   },
    "linux": "quotactl_fd"
   },
   "quotactl_get_user": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 0,
+    "values": [
+     2147485440
+    ]
+   },
    "linux": "quotactl"
   },
   "read": {
@@ -867,6 +1315,12 @@
   },
   "rt_sigprocmask_block": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     0
+    ]
+   },
    "linux": "rt_sigprocmask"
   },
   "sched_get_priority_max": {
@@ -903,18 +1357,42 @@
   },
   "semctl_getval": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 2,
+    "values": [
+     12
+    ]
+   },
    "linux": "semctl"
   },
   "semctl_rmid": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 2,
+    "values": [
+     0
+    ]
+   },
    "linux": "semctl"
   },
   "semctl_setval": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 2,
+    "values": [
+     16
+    ]
+   },
    "linux": "semctl"
   },
   "semctl_stat": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 2,
+    "values": [
+     2
+    ]
+   },
    "linux": "semctl"
   },
   "semop": {
@@ -955,114 +1433,310 @@
   },
   "setsockopt_broadcast": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     6
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ip_add_membership": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     35
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ip_drop_membership": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     36
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ip_multicast_loop": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     34
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ip_multicast_ttl": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     33
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ip_ttl": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     0,
+     2
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ipv6_add_membership": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     20
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ipv6_drop_membership": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     21
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ipv6_multicast_hops": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     18
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ipv6_multicast_loop": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     19
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ipv6_unicast_hops": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     16
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_ipv6_v6only": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     41,
+     26
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_keepalive": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     9
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_keepcnt": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     6
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_keepidle": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     4
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_keepintvl": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     5
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_linger": {
    "arguments": "tested",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     13
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_nodelay": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     1
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_quickack": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     12
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_rcvbuf": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     8
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_rcvtimeo": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     20
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_reuseaddr": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     2
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_reuseport": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     15
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_rto_max_ms": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     44
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_rto_min_us": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     45
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_sndbuf": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     7
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_sndtimeo": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     1,
+     21
+    ]
+   },
    "linux": "setsockopt"
   },
   "setsockopt_user_timeout": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 1,
+    "values": [
+     6,
+     18
+    ]
+   },
    "linux": "setsockopt"
   },
   "settimeofday": {
@@ -1083,6 +1757,12 @@
   },
   "signalfd4": {
    "arguments": "tested",
+   "command": {
+    "index": 0,
+    "values": [
+     4294967295
+    ]
+   },
    "linux": "signalfd4"
   },
   "socket": {
@@ -1135,10 +1815,22 @@
   },
   "syslog_read_all": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 0,
+    "values": [
+     3
+    ]
+   },
    "linux": "syslog"
   },
   "syslog_size_buffer": {
    "arguments": "any_arguments",
+   "command": {
+    "index": 0,
+    "values": [
+     10
+    ]
+   },
    "linux": "syslog"
   },
   "tee": {
@@ -1206,5 +1898,5 @@
    "linux": "writev"
   }
  },
- "source": "anthropics/rattle rattle/logic/linux/calls/src/Rows.antt + Calls.antt (vetted)"
+ "source": "anthropics/rattle: rattle/logic/linux/calls/src/Rows.antt + Calls.antt (vetted, commands, left_out) + x86-model Abi/Commands.antt"
 }

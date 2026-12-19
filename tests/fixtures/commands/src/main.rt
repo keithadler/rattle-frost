@@ -1,0 +1,7 @@
+// A limit with commands of calls: the filter should fix their arguments.
+#[unconfined]
+fn main() -> u8
+    spec { λ run. limited_to (λ _. call_named "fcntl_getfd" ∪ call_named "setsockopt_nodelay" ∪ call_named "recvfrom_no_address" ∪ panics) this-clauses run }
+{
+    0
+}

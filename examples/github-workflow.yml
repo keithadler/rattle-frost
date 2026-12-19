@@ -1,0 +1,20 @@
+# Copy to .github/workflows/rattle-frost.yml in a repository of Rattle crates.
+name: rattle-frost
+
+on: pull_request
+
+permissions:
+  contents: read
+  security-events: write   # to show findings on the diff
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # the base revision has to be there to compare against
+      - uses: keithadler/rattle-frost@v0.2.0
+        with:
+          policy: |
+            policies/service.policy
