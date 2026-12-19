@@ -55,7 +55,7 @@ Rattle.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.2.0
+pip install git+https://github.com/keithadler/rattle-frost@v0.2.1
 ```
 
 Or run it from a checkout, with no install:
@@ -264,7 +264,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.2.0
+  - uses: keithadler/rattle-frost@v0.2.1
     with:
       policy: |
         policies/service.policy
@@ -330,8 +330,18 @@ from Rattle's `left_out` list plus the ones its threat model names. It
 refuses to write a filter for a `main` with no limit, because there's
 nothing proved to enforce.
 
-**Check a new filter with `--log` first.** The runtime list hasn't been
-tested against a real Rattle binary.
+**Every CI run loads these filters on a real Linux kernel.**
+[`tests/kernel`](tests/kernel) builds a static musl program, linked the way
+Rattle links its programs, and runs it under each generated filter. What the
+limit allows reaches the kernel, and everything else gets `EPERM`. That
+includes each argument case in the table above: `F_GETFD` runs and
+`F_SETFD` doesn't, `TCP_NODELAY` runs and `SO_KEEPALIVE` doesn't, and
+`recvfrom` runs only with a null address.
+
+**Check a new filter with `--log` first anyway.** The probe starts the way a
+static musl program does, but it isn't a Rattle binary, so the list of calls
+Rattle's own runtime makes still hasn't been tested on one. Building Rattle
+takes four to six hours on 12 cores, which is more than a CI runner has.
 
 ## For agents
 
@@ -413,6 +423,13 @@ python3 -m unittest discover -s tests
 rule, seccomp argument filters, git revisions and `review` against a
 throwaway repository, SARIF, signing with a real SSH key (including
 tampering and the wrong signer), the HTML report, and the MCP protocol.
+
+On Linux, with `musl-tools` and `libseccomp2` installed, this loads the
+generated filters on the running kernel and probes them:
+
+```bash
+tests/kernel/check.sh
+```
 
 Exit status is the same everywhere: `0` fine, `3` wider than approved or a
 policy refused it, `2` refused to produce output, `1` an error.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (19 December 2026)
+
+- CI now loads the generated seccomp filters on a real Linux kernel and probes them with a
+  static musl program: every allowed call reaches the kernel, every other call and every
+  argument outside the limit gets `EPERM` (`tests/kernel`).
+- Descriptor calls are described as managing open descriptors, not only closing them.
+- `why` no longer prints "std" twice.
+
 ## 0.2.0 (19 December 2026)
 
 First public release.

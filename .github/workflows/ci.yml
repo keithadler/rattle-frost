@@ -26,3 +26,16 @@ jobs:
           python -m pip install .
           rattle-frost --version
           rattle-frost explain tests/fixtures/stderr_only
+
+  kernel:
+    name: filters on a real kernel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install musl and libseccomp
+        run: sudo apt-get update -q && sudo apt-get install -yq musl-tools libseccomp2
+      - name: Load the generated filters and probe them
+        run: tests/kernel/check.sh
