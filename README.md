@@ -38,8 +38,60 @@ Rattle.
 > endorsed by Anthropic, and Rattle itself is a research preview: see its
 > [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
+## Why it matters
+
+A proof answers one question: does the code stay inside its limit? It can't
+answer the other one: is the limit right? When an AI writes the code and the
+limit together, only a person can answer that, and today a person has to read
+lambda terms to do it. rattle-frost makes that second question cheap to answer.
+
+**You review the limit, not the code.** A change can touch two thousand
+lines of Rattle, all of it proved. What a reviewer needs to know is whether
+it can now do something it couldn't before. rattle-frost reduces the change
+to that answer:
+
+```text
+WIDER: the new version may also
+  + greeting: create, change or delete files: unlinkat
+  + greeting: open files: openat
+```
+
+If nothing widened, the change can't do anything new, and the proof covers
+how it does it. If something widened, it's two lines to judge, on the line of
+`Allows.antt` that widened it.
+
+**It catches what the build can't.** Rattle proves a program obeys whatever
+limit it's given. A limit that grants more is proved just as well, so a
+passing build says nothing about whether permissions grew. `diff`, `check`
+and `review` exit with status 3 when they did, so CI can stop on it.
+
+**It lets agents work without being trusted.** Inside a limit a person has
+approved, an agent can rewrite as much code as it likes: the proof keeps it
+honest. Widening the limit is the one step it can't take alone. The approval
+is signed, `approve` refuses to run unattended, and the MCP server has no
+tool that writes. That moves AI coding from "check every line" to "approve
+the bounds once, then check only when they grow."
+
+**It turns policy into something CI enforces.** Rules like "the parser never
+touches the network" or "nothing here deletes files" usually live in a
+reviewer's head. Here they're a text file, checked against proved limits on
+every change, with the reason printed when one fires. Site rules apply on
+every check and can't be removed by a project.
+
+**It keeps protecting what the proof doesn't cover.** Rattle trusts its
+compiler's front end, foreign functions and its runtime. A seccomp filter
+built from the proved limit holds even if one of those is wrong, and
+rattle-frost writes it from the same limit the proof checked. No one has to
+maintain a second list by hand.
+
+**It leaves a record.** Each approval says who signed off, what the crate
+was allowed to do then, and which policies applied, each with a digest. The
+HTML report puts that on one page, for an auditor or for the next person who
+asks why a service is allowed to open sockets.
+
 ## Contents
 
+- [Why it matters](#why-it-matters)
 - [Install](#install)
 - [A tour](#a-tour)
 - [Policy](#policy)
