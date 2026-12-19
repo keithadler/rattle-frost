@@ -1,0 +1,5 @@
+fn main() -> u8
+    always io { Own (OnCourse specs.Copies) io.log }
+{
+    0
+}

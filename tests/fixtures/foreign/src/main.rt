@@ -1,0 +1,9 @@
+extern "C" {
+    fn crc32(seed: u32, data: *const u8, length: usize) -> u32
+        ensures { ⊤ };
+}
+
+#[total]
+fn main() -> u8 {
+    0
+}

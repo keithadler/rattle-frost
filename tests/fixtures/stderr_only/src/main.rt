@@ -1,0 +1,7 @@
+// Only writes to standard error.
+#[unconfined]
+fn main() -> u8
+    spec { λ run. limited_to (λ _. call_on "write" 2) this-clauses run }
+{
+    0
+}

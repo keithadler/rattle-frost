@@ -1,0 +1,9 @@
+mod Allows {𝓁} where
+from RattleGenerated.Prelude.Allowed {𝓁} use calls_named
+
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+  ("", no_more),
+  ("greeting", calls_named [ "socket", "connect", "sendto", "close", "openat", "unlinkat" ]),
+  ("math", unrestricted),
+]

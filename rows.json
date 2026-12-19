@@ -1,0 +1,1210 @@
+{
+ "commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+ "rows": {
+  "accept": {
+   "arguments": "tested",
+   "linux": "accept"
+  },
+  "accept4": {
+   "arguments": "tested",
+   "linux": "accept4"
+  },
+  "accept4_no_address": {
+   "arguments": "row",
+   "linux": "accept4"
+  },
+  "access": {
+   "arguments": "any_arguments",
+   "linux": "access"
+  },
+  "adjtimex": {
+   "arguments": "any_arguments",
+   "linux": "adjtimex"
+  },
+  "bind": {
+   "arguments": "any_arguments",
+   "linux": "bind"
+  },
+  "cachestat": {
+   "arguments": "any_arguments",
+   "linux": "cachestat"
+  },
+  "capget": {
+   "arguments": "any_arguments",
+   "linux": "capget"
+  },
+  "capset": {
+   "arguments": "tested",
+   "linux": "capset"
+  },
+  "chdir": {
+   "arguments": "any_arguments",
+   "linux": "chdir"
+  },
+  "chmod": {
+   "arguments": "any_arguments",
+   "linux": "chmod"
+  },
+  "chown": {
+   "arguments": "any_arguments",
+   "linux": "chown"
+  },
+  "chroot": {
+   "arguments": "any_arguments",
+   "linux": "chroot"
+  },
+  "clock_adjtime": {
+   "arguments": "any_arguments",
+   "linux": "clock_adjtime"
+  },
+  "clock_getres": {
+   "arguments": "tested",
+   "linux": "clock_getres"
+  },
+  "clock_gettime": {
+   "arguments": "tested",
+   "linux": "clock_gettime"
+  },
+  "clock_nanosleep": {
+   "arguments": "tested",
+   "linux": "clock_nanosleep"
+  },
+  "clock_settime": {
+   "arguments": "any_arguments",
+   "linux": "clock_settime"
+  },
+  "close": {
+   "arguments": "any_arguments",
+   "linux": "close"
+  },
+  "close_range_cloexec": {
+   "arguments": "any_arguments",
+   "linux": "close_range"
+  },
+  "connect": {
+   "arguments": "any_arguments",
+   "linux": "connect"
+  },
+  "copy_file_range": {
+   "arguments": "any_arguments",
+   "linux": "copy_file_range"
+  },
+  "dup": {
+   "arguments": "any_arguments",
+   "linux": "dup"
+  },
+  "dup2": {
+   "arguments": "any_arguments",
+   "linux": "dup2"
+  },
+  "dup3": {
+   "arguments": "any_arguments",
+   "linux": "dup3"
+  },
+  "epoll_create": {
+   "arguments": "any_arguments",
+   "linux": "epoll_create"
+  },
+  "epoll_create1": {
+   "arguments": "any_arguments",
+   "linux": "epoll_create1"
+  },
+  "epoll_ctl_add": {
+   "arguments": "any_arguments",
+   "linux": "epoll_ctl"
+  },
+  "epoll_ctl_del": {
+   "arguments": "any_arguments",
+   "linux": "epoll_ctl"
+  },
+  "epoll_ctl_mod": {
+   "arguments": "any_arguments",
+   "linux": "epoll_ctl"
+  },
+  "epoll_pwait": {
+   "arguments": "tested",
+   "linux": "epoll_pwait"
+  },
+  "epoll_pwait2": {
+   "arguments": "tested",
+   "linux": "epoll_pwait2"
+  },
+  "epoll_wait": {
+   "arguments": "any_arguments",
+   "linux": "epoll_wait"
+  },
+  "eventfd": {
+   "arguments": "any_arguments",
+   "linux": "eventfd"
+  },
+  "eventfd2": {
+   "arguments": "any_arguments",
+   "linux": "eventfd2"
+  },
+  "exit_group": {
+   "arguments": "any_arguments",
+   "linux": "exit_group"
+  },
+  "faccessat": {
+   "arguments": "any_arguments",
+   "linux": "faccessat"
+  },
+  "faccessat2": {
+   "arguments": "any_arguments",
+   "linux": "faccessat2"
+  },
+  "fadvise64": {
+   "arguments": "any_arguments",
+   "linux": "fadvise64"
+  },
+  "fallocate": {
+   "arguments": "any_arguments",
+   "linux": "fallocate"
+  },
+  "fchdir": {
+   "arguments": "any_arguments",
+   "linux": "fchdir"
+  },
+  "fchmod": {
+   "arguments": "any_arguments",
+   "linux": "fchmod"
+  },
+  "fchmodat": {
+   "arguments": "any_arguments",
+   "linux": "fchmodat"
+  },
+  "fchmodat2": {
+   "arguments": "any_arguments",
+   "linux": "fchmodat2"
+  },
+  "fchown": {
+   "arguments": "any_arguments",
+   "linux": "fchown"
+  },
+  "fchownat": {
+   "arguments": "any_arguments",
+   "linux": "fchownat"
+  },
+  "fcntl_add_seals": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_dupfd": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_dupfd_cloexec": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_get_seals": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_getfd": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_getfl": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_getlk": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_getpipe_sz": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_ofd_getlk": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_ofd_setlk": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_ofd_setlkw": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_setfd": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_setlk": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_setlkw": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fcntl_setpipe_sz": {
+   "arguments": "any_arguments",
+   "linux": "fcntl"
+  },
+  "fdatasync": {
+   "arguments": "any_arguments",
+   "linux": "fdatasync"
+  },
+  "fgetxattr": {
+   "arguments": "tested",
+   "linux": "fgetxattr"
+  },
+  "file_getattr": {
+   "arguments": "any_arguments",
+   "linux": "file_getattr"
+  },
+  "file_setattr": {
+   "arguments": "any_arguments",
+   "linux": "file_setattr"
+  },
+  "flistxattr": {
+   "arguments": "tested",
+   "linux": "flistxattr"
+  },
+  "flock": {
+   "arguments": "tested",
+   "linux": "flock"
+  },
+  "fremovexattr": {
+   "arguments": "any_arguments",
+   "linux": "fremovexattr"
+  },
+  "fsetxattr": {
+   "arguments": "any_arguments",
+   "linux": "fsetxattr"
+  },
+  "fstat": {
+   "arguments": "any_arguments",
+   "linux": "fstat"
+  },
+  "fstatfs": {
+   "arguments": "any_arguments",
+   "linux": "fstatfs"
+  },
+  "fsync": {
+   "arguments": "any_arguments",
+   "linux": "fsync"
+  },
+  "ftruncate": {
+   "arguments": "any_arguments",
+   "linux": "ftruncate"
+  },
+  "futimesat": {
+   "arguments": "any_arguments",
+   "linux": "futimesat"
+  },
+  "getcpu": {
+   "arguments": "any_arguments",
+   "linux": "getcpu"
+  },
+  "getcwd": {
+   "arguments": "any_arguments",
+   "linux": "getcwd"
+  },
+  "getdents": {
+   "arguments": "any_arguments",
+   "linux": "getdents"
+  },
+  "getdents64": {
+   "arguments": "any_arguments",
+   "linux": "getdents64"
+  },
+  "getegid": {
+   "arguments": "any_arguments",
+   "linux": "getegid"
+  },
+  "geteuid": {
+   "arguments": "any_arguments",
+   "linux": "geteuid"
+  },
+  "getgid": {
+   "arguments": "any_arguments",
+   "linux": "getgid"
+  },
+  "getgroups": {
+   "arguments": "any_arguments",
+   "linux": "getgroups"
+  },
+  "getpeername": {
+   "arguments": "tested",
+   "linux": "getpeername"
+  },
+  "getpgid": {
+   "arguments": "any_arguments",
+   "linux": "getpgid"
+  },
+  "getpgrp": {
+   "arguments": "any_arguments",
+   "linux": "getpgrp"
+  },
+  "getpid": {
+   "arguments": "any_arguments",
+   "linux": "getpid"
+  },
+  "getppid": {
+   "arguments": "any_arguments",
+   "linux": "getppid"
+  },
+  "getpriority": {
+   "arguments": "any_arguments",
+   "linux": "getpriority"
+  },
+  "getrandom": {
+   "arguments": "any_arguments",
+   "linux": "getrandom"
+  },
+  "getresgid": {
+   "arguments": "any_arguments",
+   "linux": "getresgid"
+  },
+  "getresuid": {
+   "arguments": "any_arguments",
+   "linux": "getresuid"
+  },
+  "getrusage": {
+   "arguments": "any_arguments",
+   "linux": "getrusage"
+  },
+  "getsid": {
+   "arguments": "any_arguments",
+   "linux": "getsid"
+  },
+  "getsockname": {
+   "arguments": "tested",
+   "linux": "getsockname"
+  },
+  "getsockopt_broadcast": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_error": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ip_multicast_loop": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ip_multicast_ttl": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ip_ttl": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ipv6_multicast_hops": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ipv6_multicast_loop": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ipv6_unicast_hops": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_ipv6_v6only": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_keepalive": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_keepcnt": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_keepidle": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_keepintvl": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_linger": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_nodelay": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_peercred": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_quickack": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_rcvbuf": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_rcvtimeo": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_reuseaddr": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_reuseport": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_rto_max_ms": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_rto_min_us": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_sndbuf": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_sndtimeo": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_tcp_info": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_type": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "getsockopt_user_timeout": {
+   "arguments": "tested",
+   "linux": "getsockopt"
+  },
+  "gettid": {
+   "arguments": "any_arguments",
+   "linux": "gettid"
+  },
+  "gettimeofday": {
+   "arguments": "any_arguments",
+   "linux": "gettimeofday"
+  },
+  "getuid": {
+   "arguments": "any_arguments",
+   "linux": "getuid"
+  },
+  "getxattr": {
+   "arguments": "tested",
+   "linux": "getxattr"
+  },
+  "getxattrat": {
+   "arguments": "tested",
+   "linux": "getxattrat"
+  },
+  "inotify_add_watch": {
+   "arguments": "any_arguments",
+   "linux": "inotify_add_watch"
+  },
+  "inotify_init": {
+   "arguments": "any_arguments",
+   "linux": "inotify_init"
+  },
+  "inotify_init1": {
+   "arguments": "any_arguments",
+   "linux": "inotify_init1"
+  },
+  "inotify_rm_watch": {
+   "arguments": "any_arguments",
+   "linux": "inotify_rm_watch"
+  },
+  "ioctl_ficlone": {
+   "arguments": "tested",
+   "linux": "ioctl"
+  },
+  "ioctl_fionbio": {
+   "arguments": "tested",
+   "linux": "ioctl"
+  },
+  "ioctl_fionread": {
+   "arguments": "tested",
+   "linux": "ioctl"
+  },
+  "ioctl_tcgets": {
+   "arguments": "tested",
+   "linux": "ioctl"
+  },
+  "ioctl_tiocgwinsz": {
+   "arguments": "tested",
+   "linux": "ioctl"
+  },
+  "ioctl_tiocoutq": {
+   "arguments": "tested",
+   "linux": "ioctl"
+  },
+  "ioprio_get": {
+   "arguments": "any_arguments",
+   "linux": "ioprio_get"
+  },
+  "kcmp_file": {
+   "arguments": "any_arguments",
+   "linux": "kcmp"
+  },
+  "keyctl_get_keyring_id": {
+   "arguments": "any_arguments",
+   "linux": "keyctl"
+  },
+  "keyctl_read": {
+   "arguments": "any_arguments",
+   "linux": "keyctl"
+  },
+  "landlock_add_rule_net_port": {
+   "arguments": "any_arguments",
+   "linux": "landlock_add_rule"
+  },
+  "landlock_add_rule_path_beneath": {
+   "arguments": "any_arguments",
+   "linux": "landlock_add_rule"
+  },
+  "landlock_create_ruleset": {
+   "arguments": "tested",
+   "linux": "landlock_create_ruleset"
+  },
+  "landlock_restrict_self": {
+   "arguments": "tested",
+   "linux": "landlock_restrict_self"
+  },
+  "lchown": {
+   "arguments": "any_arguments",
+   "linux": "lchown"
+  },
+  "lgetxattr": {
+   "arguments": "tested",
+   "linux": "lgetxattr"
+  },
+  "link": {
+   "arguments": "any_arguments",
+   "linux": "link"
+  },
+  "linkat": {
+   "arguments": "any_arguments",
+   "linux": "linkat"
+  },
+  "listen": {
+   "arguments": "any_arguments",
+   "linux": "listen"
+  },
+  "listmount": {
+   "arguments": "tested",
+   "linux": "listmount"
+  },
+  "listxattr": {
+   "arguments": "tested",
+   "linux": "listxattr"
+  },
+  "listxattrat": {
+   "arguments": "tested",
+   "linux": "listxattrat"
+  },
+  "llistxattr": {
+   "arguments": "tested",
+   "linux": "llistxattr"
+  },
+  "lremovexattr": {
+   "arguments": "any_arguments",
+   "linux": "lremovexattr"
+  },
+  "lseek": {
+   "arguments": "any_arguments",
+   "linux": "lseek"
+  },
+  "lsetxattr": {
+   "arguments": "any_arguments",
+   "linux": "lsetxattr"
+  },
+  "lsm_get_self_attr": {
+   "arguments": "tested",
+   "linux": "lsm_get_self_attr"
+  },
+  "lsm_list_modules": {
+   "arguments": "tested",
+   "linux": "lsm_list_modules"
+  },
+  "lstat": {
+   "arguments": "any_arguments",
+   "linux": "lstat"
+  },
+  "memfd_create": {
+   "arguments": "tested",
+   "linux": "memfd_create"
+  },
+  "mkdir": {
+   "arguments": "any_arguments",
+   "linux": "mkdir"
+  },
+  "mkdirat": {
+   "arguments": "any_arguments",
+   "linux": "mkdirat"
+  },
+  "mknod": {
+   "arguments": "tested",
+   "linux": "mknod"
+  },
+  "mknodat": {
+   "arguments": "tested",
+   "linux": "mknodat"
+  },
+  "mq_getsetattr": {
+   "arguments": "any_arguments",
+   "linux": "mq_getsetattr"
+  },
+  "mq_open": {
+   "arguments": "tested",
+   "linux": "mq_open"
+  },
+  "mq_timedreceive": {
+   "arguments": "any_arguments",
+   "linux": "mq_timedreceive"
+  },
+  "mq_timedsend": {
+   "arguments": "any_arguments",
+   "linux": "mq_timedsend"
+  },
+  "mq_unlink": {
+   "arguments": "any_arguments",
+   "linux": "mq_unlink"
+  },
+  "msgctl_rmid": {
+   "arguments": "any_arguments",
+   "linux": "msgctl"
+  },
+  "msgctl_stat": {
+   "arguments": "any_arguments",
+   "linux": "msgctl"
+  },
+  "msgget": {
+   "arguments": "tested",
+   "linux": "msgget"
+  },
+  "msgrcv": {
+   "arguments": "tested",
+   "linux": "msgrcv"
+  },
+  "msgsnd": {
+   "arguments": "tested",
+   "linux": "msgsnd"
+  },
+  "name_to_handle_at": {
+   "arguments": "tested",
+   "linux": "name_to_handle_at"
+  },
+  "nanosleep": {
+   "arguments": "any_arguments",
+   "linux": "nanosleep"
+  },
+  "newfstatat": {
+   "arguments": "any_arguments",
+   "linux": "newfstatat"
+  },
+  "open": {
+   "arguments": "tested",
+   "linux": "open"
+  },
+  "openat": {
+   "arguments": "tested",
+   "linux": "openat"
+  },
+  "openat2": {
+   "arguments": "tested",
+   "linux": "openat2"
+  },
+  "pidfd_open": {
+   "arguments": "tested",
+   "linux": "pidfd_open"
+  },
+  "pipe": {
+   "arguments": "any_arguments",
+   "linux": "pipe"
+  },
+  "pipe2": {
+   "arguments": "any_arguments",
+   "linux": "pipe2"
+  },
+  "poll": {
+   "arguments": "any_arguments",
+   "linux": "poll"
+  },
+  "ppoll": {
+   "arguments": "tested",
+   "linux": "ppoll"
+  },
+  "prctl_get_dumpable": {
+   "arguments": "tested",
+   "linux": "prctl"
+  },
+  "prctl_get_name": {
+   "arguments": "tested",
+   "linux": "prctl"
+  },
+  "prctl_get_no_new_privs": {
+   "arguments": "tested",
+   "linux": "prctl"
+  },
+  "prctl_set_dumpable": {
+   "arguments": "tested",
+   "linux": "prctl"
+  },
+  "prctl_set_name": {
+   "arguments": "tested",
+   "linux": "prctl"
+  },
+  "prctl_set_no_new_privs": {
+   "arguments": "tested",
+   "linux": "prctl"
+  },
+  "pread64": {
+   "arguments": "any_arguments",
+   "linux": "pread64"
+  },
+  "preadv": {
+   "arguments": "any_arguments",
+   "linux": "preadv"
+  },
+  "preadv2": {
+   "arguments": "tested",
+   "linux": "preadv2"
+  },
+  "prlimit64": {
+   "arguments": "tested",
+   "linux": "prlimit64"
+  },
+  "pselect6": {
+   "arguments": "tested",
+   "linux": "pselect6"
+  },
+  "pwrite64": {
+   "arguments": "any_arguments",
+   "linux": "pwrite64"
+  },
+  "pwritev": {
+   "arguments": "any_arguments",
+   "linux": "pwritev"
+  },
+  "pwritev2": {
+   "arguments": "tested",
+   "linux": "pwritev2"
+  },
+  "quotactl_fd_get_user": {
+   "arguments": "any_arguments",
+   "linux": "quotactl_fd"
+  },
+  "quotactl_get_user": {
+   "arguments": "any_arguments",
+   "linux": "quotactl"
+  },
+  "read": {
+   "arguments": "any_arguments",
+   "linux": "read"
+  },
+  "readahead": {
+   "arguments": "any_arguments",
+   "linux": "readahead"
+  },
+  "readlink": {
+   "arguments": "any_arguments",
+   "linux": "readlink"
+  },
+  "readlinkat": {
+   "arguments": "any_arguments",
+   "linux": "readlinkat"
+  },
+  "readv": {
+   "arguments": "any_arguments",
+   "linux": "readv"
+  },
+  "recvfrom": {
+   "arguments": "tested",
+   "linux": "recvfrom"
+  },
+  "recvfrom_no_address": {
+   "arguments": "row",
+   "linux": "recvfrom"
+  },
+  "recvmsg": {
+   "arguments": "tested",
+   "linux": "recvmsg"
+  },
+  "removexattr": {
+   "arguments": "any_arguments",
+   "linux": "removexattr"
+  },
+  "removexattrat": {
+   "arguments": "any_arguments",
+   "linux": "removexattrat"
+  },
+  "rename": {
+   "arguments": "any_arguments",
+   "linux": "rename"
+  },
+  "renameat": {
+   "arguments": "any_arguments",
+   "linux": "renameat"
+  },
+  "renameat2": {
+   "arguments": "tested",
+   "linux": "renameat2"
+  },
+  "rmdir": {
+   "arguments": "any_arguments",
+   "linux": "rmdir"
+  },
+  "rt_sigprocmask_block": {
+   "arguments": "tested",
+   "linux": "rt_sigprocmask"
+  },
+  "sched_get_priority_max": {
+   "arguments": "any_arguments",
+   "linux": "sched_get_priority_max"
+  },
+  "sched_get_priority_min": {
+   "arguments": "any_arguments",
+   "linux": "sched_get_priority_min"
+  },
+  "sched_getaffinity": {
+   "arguments": "any_arguments",
+   "linux": "sched_getaffinity"
+  },
+  "sched_getattr": {
+   "arguments": "any_arguments",
+   "linux": "sched_getattr"
+  },
+  "sched_getparam": {
+   "arguments": "any_arguments",
+   "linux": "sched_getparam"
+  },
+  "sched_getscheduler": {
+   "arguments": "any_arguments",
+   "linux": "sched_getscheduler"
+  },
+  "sched_rr_get_interval": {
+   "arguments": "any_arguments",
+   "linux": "sched_rr_get_interval"
+  },
+  "select": {
+   "arguments": "tested",
+   "linux": "select"
+  },
+  "semctl_getval": {
+   "arguments": "any_arguments",
+   "linux": "semctl"
+  },
+  "semctl_rmid": {
+   "arguments": "any_arguments",
+   "linux": "semctl"
+  },
+  "semctl_setval": {
+   "arguments": "any_arguments",
+   "linux": "semctl"
+  },
+  "semctl_stat": {
+   "arguments": "any_arguments",
+   "linux": "semctl"
+  },
+  "semop": {
+   "arguments": "any_arguments",
+   "linux": "semop"
+  },
+  "semtimedop": {
+   "arguments": "any_arguments",
+   "linux": "semtimedop"
+  },
+  "sendfile": {
+   "arguments": "any_arguments",
+   "linux": "sendfile"
+  },
+  "sendmsg": {
+   "arguments": "tested",
+   "linux": "sendmsg"
+  },
+  "sendto": {
+   "arguments": "tested",
+   "linux": "sendto"
+  },
+  "setdomainname": {
+   "arguments": "any_arguments",
+   "linux": "setdomainname"
+  },
+  "sethostname": {
+   "arguments": "any_arguments",
+   "linux": "sethostname"
+  },
+  "setpriority": {
+   "arguments": "tested",
+   "linux": "setpriority"
+  },
+  "setsid": {
+   "arguments": "any_arguments",
+   "linux": "setsid"
+  },
+  "setsockopt_broadcast": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ip_add_membership": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ip_drop_membership": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ip_multicast_loop": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ip_multicast_ttl": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ip_ttl": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ipv6_add_membership": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ipv6_drop_membership": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ipv6_multicast_hops": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ipv6_multicast_loop": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ipv6_unicast_hops": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_ipv6_v6only": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_keepalive": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_keepcnt": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_keepidle": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_keepintvl": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_linger": {
+   "arguments": "tested",
+   "linux": "setsockopt"
+  },
+  "setsockopt_nodelay": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_quickack": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_rcvbuf": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_rcvtimeo": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_reuseaddr": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_reuseport": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_rto_max_ms": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_rto_min_us": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_sndbuf": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_sndtimeo": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "setsockopt_user_timeout": {
+   "arguments": "any_arguments",
+   "linux": "setsockopt"
+  },
+  "settimeofday": {
+   "arguments": "any_arguments",
+   "linux": "settimeofday"
+  },
+  "setxattr": {
+   "arguments": "any_arguments",
+   "linux": "setxattr"
+  },
+  "setxattrat": {
+   "arguments": "any_arguments",
+   "linux": "setxattrat"
+  },
+  "shutdown": {
+   "arguments": "any_arguments",
+   "linux": "shutdown"
+  },
+  "signalfd4": {
+   "arguments": "tested",
+   "linux": "signalfd4"
+  },
+  "socket": {
+   "arguments": "tested",
+   "linux": "socket"
+  },
+  "socketpair": {
+   "arguments": "tested",
+   "linux": "socketpair"
+  },
+  "splice": {
+   "arguments": "tested",
+   "linux": "splice"
+  },
+  "stat": {
+   "arguments": "any_arguments",
+   "linux": "stat"
+  },
+  "statfs": {
+   "arguments": "any_arguments",
+   "linux": "statfs"
+  },
+  "statmount": {
+   "arguments": "tested",
+   "linux": "statmount"
+  },
+  "statx": {
+   "arguments": "any_arguments",
+   "linux": "statx"
+  },
+  "symlink": {
+   "arguments": "any_arguments",
+   "linux": "symlink"
+  },
+  "symlinkat": {
+   "arguments": "any_arguments",
+   "linux": "symlinkat"
+  },
+  "sync": {
+   "arguments": "any_arguments",
+   "linux": "sync"
+  },
+  "sync_file_range": {
+   "arguments": "any_arguments",
+   "linux": "sync_file_range"
+  },
+  "syncfs": {
+   "arguments": "any_arguments",
+   "linux": "syncfs"
+  },
+  "syslog_read_all": {
+   "arguments": "any_arguments",
+   "linux": "syslog"
+  },
+  "syslog_size_buffer": {
+   "arguments": "any_arguments",
+   "linux": "syslog"
+  },
+  "tee": {
+   "arguments": "tested",
+   "linux": "tee"
+  },
+  "time": {
+   "arguments": "any_arguments",
+   "linux": "time"
+  },
+  "timerfd_create": {
+   "arguments": "any_arguments",
+   "linux": "timerfd_create"
+  },
+  "timerfd_gettime": {
+   "arguments": "any_arguments",
+   "linux": "timerfd_gettime"
+  },
+  "timerfd_settime": {
+   "arguments": "any_arguments",
+   "linux": "timerfd_settime"
+  },
+  "times": {
+   "arguments": "any_arguments",
+   "linux": "times"
+  },
+  "truncate": {
+   "arguments": "any_arguments",
+   "linux": "truncate"
+  },
+  "umask": {
+   "arguments": "any_arguments",
+   "linux": "umask"
+  },
+  "uname": {
+   "arguments": "any_arguments",
+   "linux": "uname"
+  },
+  "unlink": {
+   "arguments": "any_arguments",
+   "linux": "unlink"
+  },
+  "unlinkat": {
+   "arguments": "any_arguments",
+   "linux": "unlinkat"
+  },
+  "utime": {
+   "arguments": "any_arguments",
+   "linux": "utime"
+  },
+  "utimensat": {
+   "arguments": "any_arguments",
+   "linux": "utimensat"
+  },
+  "utimes": {
+   "arguments": "any_arguments",
+   "linux": "utimes"
+  },
+  "write": {
+   "arguments": "any_arguments",
+   "linux": "write"
+  },
+  "writev": {
+   "arguments": "any_arguments",
+   "linux": "writev"
+  }
+ },
+ "source": "anthropics/rattle rattle/logic/linux/calls/src/Rows.antt + Calls.antt (vetted)"
+}

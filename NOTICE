@@ -1,0 +1,4 @@
+rows.json lists system-call names extracted from Rattle
+(https://github.com/anthropics/rattle, commit 3237c1496bb7566637d2bacf51c67d8c984d4e56),
+files rattle/logic/linux/calls/src/Rows.antt and Calls.antt.
+Copyright 2026 Anthropic PBC. Licensed under the Apache License, Version 2.0.

@@ -1,0 +1,17 @@
+mod greeting {
+    #[unconfined]
+    pub fn greet(port: u16) -> bool { true }
+}
+
+mod math {
+    pub fn double(n: u8) -> u8
+        requires { n < 128 }
+        ensures { result ≡ n * 2 }
+    { n * 2 }
+}
+
+#[unconfined]
+fn main() -> u8 {
+    greeting::greet(7);
+    math::double(2)
+}
