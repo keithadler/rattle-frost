@@ -32,7 +32,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "0.8.0"
+VERSION = "1.0.0"
 DATA = Path(__file__).resolve().parent / "data"
 
 # ---------------------------------------------------------------------------

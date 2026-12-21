@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0 (20 December 2026)
+
+Run [eight offline reviews](https://github.com/keithadler/rattle-frost/blob/v1.0.0/examples/README.md#run-eight-reviews)
+to see how a body rewrite, a weakened contract, a stale proof result and
+a signed expansion lead to different decisions.
+
+- Added `review --gate FILE` to combine capability diffs, contract quality,
+  semantic comparisons, policy and pinned SSH approval histories. Checks
+  use the source blobs from the exact Git revisions under review.
+- Pass `--proof-commit` from a protected job after Rattle proofs succeed.
+  RF005 blocks missing or mismatched commit IDs. Frost relies on CI for
+  the proof result. RF006 blocks missing or insufficient approvals.
+- Added a Markdown decision table, `--decision FILE` JSON, SARIF findings
+  and matching GitHub Action inputs. Existing source review remains opt-in
+  for the additional checks.
+- Added a [CI guide](https://github.com/keithadler/rattle-frost/blob/v1.0.0/examples/gate/README.md),
+  a runnable MCP client, example policies and a signed review walkthrough
+  with simulated proof-job outputs.
+
 ## 0.8.0 (20 December 2026)
 
 Run `rattle-frost compare ./legacy ./rewrite --cases cases.jsonl` on Linux

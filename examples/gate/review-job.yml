@@ -1,0 +1,38 @@
+# Merge under jobs: in a protected pull_request workflow. The existing job
+# named "proof" must emit verified_commit only after the Rattle build and
+# proofs succeed. Check out the exact same revision in both jobs.
+review:
+  needs: proof
+  if: always() && !cancelled()
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    # Export the protected base commit's .frost/ directory OUTSIDE the
+    # candidate tree. Keep real private signing keys out of both jobs.
+    - name: Load trusted review files
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        mkdir "$RUNNER_TEMP/trust"
+        git archive "$BASE:.frost" | tar -x -C "$RUNNER_TEMP/trust"
+    - uses: keithadler/rattle-frost@v1.0.0
+      with:
+        gate: ${{ runner.temp }}/trust/gate.json
+        proof-commit: ${{ needs.proof.result == 'success' && needs.proof.outputs.verified_commit || '' }}
+        policy: ${{ runner.temp }}/trust/service.policy
+        decision: ${{ runner.temp }}/decision.json
+        sarif: ${{ runner.temp }}/review.sarif
+        upload-sarif: "false"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: frost-review
+        path: |
+          ${{ runner.temp }}/decision.json
+          ${{ runner.temp }}/review.sarif
+          ${{ runner.temp }}/rattle-frost.md

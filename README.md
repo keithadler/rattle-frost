@@ -4,11 +4,13 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
 
-**A review layer for [Rattle](https://github.com/anthropics/rattle) programs:
-what the proofs allow, said in plain English, compared between versions,
-checked against policy, signed by a person, and enforced by the kernel.**
+**Review what a Rattle program is allowed to do, what changed, and who
+approved it.** One pull request report brings together permissions,
+contracts, policy, signed approvals and the commit reported by your proof job.
 
-Rattle proves what a program does, down to the x86 bytes it runs. It can also
+[Try eight review scenarios](#try-it-in-five-minutes) · [Browse the examples](examples/README.md) · [Set up CI](examples/gate/README.md) · [Release notes](CHANGELOG.md)
+
+[Rattle](https://github.com/anthropics/rattle) can prove properties of a program down to the x86 bytes it runs. It can also
 prove which system calls the program makes. But those limits are AnTT lambda
 terms, spread across `spec` clauses and `specs/Allows.antt` tables, and
 nothing compares one version's limits with the next. When an AI writes both
@@ -24,6 +26,7 @@ something a person can review and a machine can enforce:
 | **`explain`** | A manifest in plain English: what `main` may do (proved), what each module may do, and what no limit covers. |
 | **[`compare`](#compare-a-rewrite-with-a-reference)** | Run trusted reference and candidate executables on the same inputs. Locate the first differing byte on each output stream. |
 | **`diff`** | Compares two versions by capability, not text. Works on folders, saved manifests, or any git revision (`main:crates/server`). |
+| **[`review --gate`](#integrated-review)** | Require the reviewed commit to match the proof job and every covered crate to stay within its pinned approval. |
 | **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
 | **[`review --compare-contracts`](#compare-contracts)** | See an example input or return value that a changed contract now allows or excludes. |
 | **[`review --freeze-specs`](#freeze-the-spec-during-a-rewrite)** | Flag changes to inline contracts and AnTT spec files even when permissions stay the same. |
@@ -51,7 +54,7 @@ answer the other one: is the limit right? When an AI writes the code and the
 limit together, only a person can answer that, and today a person has to read
 lambda terms to do it. rattle-frost makes that second question cheap to answer.
 
-**You review the limit, not the code.** A change can touch two thousand
+**Start with the permission change.** A change can touch two thousand
 lines of Rattle, all of it proved. What a reviewer needs to know is whether
 it can now do something it couldn't before. rattle-frost reduces the change
 to that answer:
@@ -62,21 +65,19 @@ WIDER: the new version may also
   + greeting: open files: openat
 ```
 
-If nothing widened, the change can't do anything new, and the proof covers
-how it does it. If something widened, it's two lines to judge, on the line of
-`Allows.antt` that widened it.
+The two lines above are an excerpt. A capability diff tells you whether
+the recognized permissions grew. Code can still behave differently within
+the same permissions. Review the contract and test behavior too.
 
 **It catches what the build can't.** Rattle proves a program obeys whatever
 limit it's given. A limit that grants more is proved just as well, so a
 passing build says nothing about whether permissions grew. `diff`, `check`
 and `review` exit with status 3 when they did, so CI can stop on it.
 
-**It lets agents work without being trusted.** Inside a limit a person has
-approved, an agent can rewrite as much code as it likes: the proof keeps it
-honest. Widening the limit is the one step it can't take alone. The approval
-is signed, `approve` refuses to run unattended, and the MCP server has no
-tool that writes. That moves AI coding from "check every line" to "approve
-the bounds once, then check only when they grow."
+**Agents can check their own work.** Give an agent the brief before a
+rewrite. Keep signing keys out of its environment. Set
+`RATTLE_FROST_AUTOMATED=1` in unattended jobs to refuse approval commands.
+The read-only MCP server can report changes without signing them.
 
 **It catches weakened contracts.** A rewrite can keep every syscall limit
 and still drop the promise that a function returns the right answer.
@@ -86,28 +87,28 @@ visible in CI while letting agents rewrite function bodies.
 **It turns policy into something CI enforces.** Rules like "the parser never
 touches the network" or "nothing here deletes files" usually live in a
 reviewer's head. Here they're a text file, checked against proved limits on
-every change, with the reason printed when one fires. Site rules apply on
-every check and can't be removed by a project.
+every change, with the reason printed when one fires. The policy command and gated review
+include site rules alongside project rules.
 
-**It keeps protecting what the proof doesn't cover.** Rattle trusts its
-compiler's front end, foreign functions and its runtime. A seccomp filter
-built from the proved limit holds even if one of those is wrong, and
-rattle-frost writes it from the same limit the proof checked. No one has to
-maintain a second list by hand.
+**Carry limits into runtime.** Generate a Linux seccomp filter from the
+recognized limits. Test it with the actual build and runtime before rollout.
+Some output formats cannot restrict syscall arguments.
 
-**It leaves a record.** Each approval says who signed off, what the crate
-was allowed to do then, and which policies applied, each with a digest. The
-HTML report puts that on one page, for an auditor or for the next person who
-asks why a service is allowed to open sockets.
+**Keep a record.** Signed history records who approved each set of effects
+and contract digests. The decision report records the policy files applied
+to a specific review. Store both alongside the build evidence.
 
 ## Contents
 
 - [Why it matters](#why-it-matters)
 - [Install](#install)
+- [Try it in five minutes](#try-it-in-five-minutes)
+- [Example field guide](examples/README.md)
 - [A tour](#a-tour)
 - [Policy](#policy)
 - [Compare a rewrite with a reference](#compare-a-rewrite-with-a-reference)
 - [Contract quality](#contract-quality)
+- [Integrated review](#integrated-review)
 - [In CI](#in-ci)
   - [Compare contracts](#compare-contracts)
   - [Freeze the spec during a rewrite](#freeze-the-spec-during-a-rewrite)
@@ -124,7 +125,7 @@ asks why a service is allowed to open sockets.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.8.0
+pip install git+https://github.com/keithadler/rattle-frost@v1.0.0
 ```
 
 Or run it from a checkout, with no install:
@@ -138,9 +139,59 @@ Point it at a crate folder: the one that holds `src/` and, if it has one,
 `specs/Allows.antt`. Inside a Rattle checkout it reads Rattle's own call
 tables. Elsewhere it uses the copy it ships with.
 
+## Try it in five minutes
+
+Run these commands from the root of a checkout. The examples use the
+included fixtures, so you can start without a Rattle compiler.
+
+```bash
+python3 -m rfrost brief tests/fixtures/greeter_v1
+python3 -m rfrost why tests/fixtures/fetcher --call unlinkat
+python3 -m rfrost diff tests/fixtures/greeter_v1 tests/fixtures/greeter_v2
+```
+
+The last command deliberately exits **3**. The greeting module gained
+`openat` and `unlinkat`. The math module became unrestricted. Now inspect
+the kind of change a permissions-only diff would miss:
+
+```bash
+python3 examples/gate/demo.py ./frost-demo
+```
+
+The [demo](examples/gate/demo.py) needs Git, OpenSSH and a new output
+directory. It creates disposable test keys and a temporary repository.
+Its proof-job results are simulated. It does not prove the fixtures.
+
+Open `frost-demo/03-hollow.md`. An agent replaced `ensures { result ≡ n * 2 }`
+with `ensures { true }` without adding a syscall. The review blocks it for
+two independent reasons. The new clause is hollow, and the signed approval
+covered a different contract. The reader finds a concrete example:
+
+```text
+apps/greeter/src/main.rt: contract changed for math::double
+  newly allowed result: n=0, result=1
+```
+
+Next, compare `05-approved.md`, `06-accepted.md` and `07-policy.md`.
+The same signed change goes from blocked to accepted to blocked again
+as the review rules change. The [walkthrough](examples/README.md#run-eight-reviews)
+explains all eight decisions.
+
+| I want to… | Start here |
+|---|---|
+| Give an agent the rules before it edits code | [Brief and MCP](#for-agents) · [Runnable stdio client](examples/agents/session.py) |
+| Find the line behind a permission | [Inspect a crate](examples/README.md#inspect-a-crate) |
+| Test a policy against passing and failing crates | [Policy exercise](examples/README.md#test-both-sides-of-a-rule) |
+| Catch a weakened guarantee | [Contract quality](#contract-quality) · [Compare contracts](#compare-contracts) |
+| Migrate a program while checking observed behavior | [Two compiled examples](#compare-a-rewrite-with-a-reference) |
+| Protect a rewrite with signed approvals | [Signed trust history](#signed-trust-history) |
+| Block a PR and explain the decision | [Integrated review](#integrated-review) · [CI setup](examples/gate/README.md) |
+| Collect JSON, HTML and a filter | [Evidence recipe](examples/README.md#collect-review-evidence) |
+
 ## A tour
 
-Every example below runs on crates from Rattle's own test suite.
+This section uses a separate Rattle checkout. For examples that ship with
+frost, start with the [field guide](examples/README.md).
 
 ### What may this program do?
 
@@ -425,6 +476,64 @@ New errors exit 3 even with `--allow-wider`. Warnings alone exit 0.
 The Action input is `check-quality: "true"` and defaults to off.
 Combine it with `freeze-specs` to flag other contract edits as well.
 
+## Integrated review
+
+Use `review --gate` when the merge decision depends on more than a
+capability diff. It checks the proposed revision against two baselines.
+Git supplies the earlier source. A protected file supplies the approved
+history head for each crate. A trusted CI job reports which commit it proved.
+
+```bash
+rattle-frost review --base origin/main --head HEAD \
+  --gate /trusted/frost/gate.json --proof-commit "$PROVED_COMMIT" \
+  -p /trusted/frost/service.policy --decision decision.json \
+  --markdown review.md --sarif review.sarif
+```
+
+**Where the proof result comes from.** Set `PROVED_COMMIT` in trusted CI
+only after all required Rattle proofs succeed. Frost resolves the reviewed
+commit and compares its full ID with that value. It cannot authenticate a
+caller-supplied string or validate a proof. Anyone who controls the workflow
+can claim success, so protect the workflow, proof job, configuration, signer
+list, history pins and policies independently of the candidate.
+
+### What blocks a change?
+
+| Check | Default in gated review | Example |
+|---|---|---|
+| Proof job | Block missing or mismatched commit IDs | The branch advanced after the proof job ran. |
+| Signed approval | Verify the full history, require the pinned head and enforce current contracts and permissions | An unchanged permission set can still hide a changed postcondition. |
+| Capability diff | Block gains against the Git base | A signed approval allows `openat`, but the old version did not. |
+| Contract quality | Block new RF101 and RF102 errors. Report RF103 warnings. | A new `requires { false }` rules out all inputs. |
+| Contract comparison | Explain edits and show examples where supported | An unknown comparison cannot override an approval mismatch. |
+| Policy | Block proved-limit violations. Source findings are advisory. | A service policy disallows opening files in the greeting module. |
+| Frozen specs | Opt in with `--freeze-specs` | Even a newly signed, equivalent contract edit is blocked. |
+
+A gate requires `--head` and checks every configured crate plus changed
+crate paths discovered under `src/` and `specs/`. It rejects `--crate`
+so a caller cannot filter away a required check. Use `.` to configure a
+root crate. Project policy files are optional. Site rules also load in
+gated reviews. The report says when no policy was configured.
+
+### Read the result
+
+- **Markdown** opens with a pass or block table followed by source locations,
+  contract comparisons, capability changes and policy findings.
+- **JSON** records both resolved commits, the job's reported commit,
+  history pins, contract examples, policy digests, check statuses, blocking
+  rule IDs and findings. It sets
+  `proof_verified_by_frost` to `false`, including on a passing review.
+- **SARIF** carries rule IDs and source locations where available. RF005
+  identifies missing or stale proof input. RF006 identifies an approval
+  problem. An explicit `--allow-wider` keeps RF001 visible without making
+  it a blocker. All other checks retain their own decisions.
+
+Use the [gate template](examples/gate/gate.example.json), the
+[protected review job](examples/gate/review-job.yml) and the
+[setup and troubleshooting guide](examples/gate/README.md). The GitHub
+Action exposes `gate`, `proof-commit` and `decision`. Leave them unset
+for the ordinary source review below.
+
 ## In CI
 
 `review` finds every Rattle crate a change touches, compares each with the
@@ -516,7 +625,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.8.0
+  - uses: keithadler/rattle-frost@v1.0.0
     with:
       compare-contracts: "true"  # Show examples of changed behavior allowed by the contract
       check-quality: "true"  # Fail on new contract errors
@@ -555,7 +664,7 @@ rattle-frost check crates/server --approval server.approval.json \
 - **Signatures use `ssh-keygen -Y`,** so any SSH key works, and an
   `allowed_signers` file lists whom a host trusts. Verification never
   degrades: an unsigned, tampered or unverifiable approval is refused.
-- **An unattended run can't approve.** `--automated`, or
+- **Disable approval in automated jobs.** `--automated`, or
   `RATTLE_FROST_AUTOMATED=1`, refuses `approve`. A repair loop that can
   approve is one that approves its own escalation.
 
@@ -731,11 +840,12 @@ as data. Only a person can grant approval.
 | `why`, `resources`, `quality`, rules marked *(source)* | **Read from source.** Matched by name, not proved |
 | Which files, paths, hosts or ports | **Not proved by anything.** Rattle's limits don't reach text arguments |
 | Foreign functions | **Taken on trust.** Listed so you know which ones |
-| That the build passed | **Not checked.** Run rattle-frost after a passing build, never instead of one |
+| Proof job | The gate checks that the commit IDs match. The trusted job must run and verify the build. |
 
-Everything this tool can't read counts as "anything", never as "nothing". A
-limit word it doesn't know, a call name it can't find, or a spec in a form it
-doesn't recognize makes the manifest louder, and the manifest says why.
+When the effect reader encounters an unsupported limit, it can count it
+as unrestricted and record a note in the manifest. Source recognition
+has its own limits. A declaration the reader misses altogether might
+produce no finding. Inspect unfamiliar syntax and rely on Rattle for proofs.
 
 ## How it reads Rattle
 
@@ -782,17 +892,16 @@ These need changes in Rattle itself; a tool outside it can't add them:
 
 ## Roadmap
 
-Future milestones may change as we learn what the
-source reader can reliably detect and what needs support from Rattle.
+The path to 1.0, with the release that introduced each check.
 
-| Version | Goal | What reviewers will see |
+| Version | Goal | What reviewers see |
 |---|---|---|
 | [**v0.4.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.4.0) · Released | Contract quality and hollow proof detection | Flag simple cases such as `ensures { ⊤ }` and `requires { ⊥ }`. Warn about Boolean and integer returns with no visible result constraint. |
 | [**v0.5.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.5.0) · Released | Semantic contract diffs | Show newly allowed or excluded inputs and results for supported Boolean and 8-bit integer contracts. Mark unsupported comparisons as unknown. |
 | [**v0.6.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.6.0) · Released | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
 | [**v0.7.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.7.0) · Released | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
 | [**v0.8.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.8.0) · Released | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
-| **v1.0.0** · Planned | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
+| [**v1.0.0**](https://github.com/keithadler/rattle-frost/releases/tag/v1.0.0) · Released | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
 
 ## Development
 
@@ -814,8 +923,8 @@ tests/kernel/check.sh
 ```
 
 Exit status `0` means success. Status `3` indicates wider capabilities,
-a policy violation, a contract quality error, a frozen spec change or a
-reference mismatch. Status `2` means frost refused
+a policy violation, a contract quality error, a frozen spec change, a
+blocked gate decision or a reference mismatch. Status `2` means frost refused
 to produce output, and `1` indicates an error.
 
 ## License

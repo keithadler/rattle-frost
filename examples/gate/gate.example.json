@@ -1,0 +1,9 @@
+{
+  "allowed_signers": "allowed_signers",
+  "crates": {
+    "apps/greeter": {
+      "history": "greeter.jsonl",
+      "head": "REPLACE_WITH_THE_64_CHARACTER_HISTORY_HEAD"
+    }
+  }
+}

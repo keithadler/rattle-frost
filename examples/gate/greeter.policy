@@ -1,0 +1,1 @@
+forbid opening files in "greeting" because "greetings are generated from memory"

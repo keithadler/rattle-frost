@@ -268,6 +268,12 @@ def changed_crates(top: Path, base: str, head: str | None) -> list[str]:
 # SARIF and Markdown.
 
 RULES = [
+    {"id": "RF005", "name": "MissingProofEvidence",
+     "shortDescription": {"text": "Missing or mismatched CI proof commit"},
+     "defaultConfiguration": {"level": "error"}},
+    {"id": "RF006", "name": "ApprovalRequired",
+     "shortDescription": {"text": "The pinned history does not cover this crate"},
+     "defaultConfiguration": {"level": "error"}},
     {"id": "RF001", "name": "WidenedCapability",
      "shortDescription": {"text": "A change lets code do more than before"},
      "fullDescription": {"text": "The new version may make system calls or take effects that the old "

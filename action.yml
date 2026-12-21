@@ -13,6 +13,15 @@ inputs:
   policy:
     description: Policy files, one per line.
     default: ""
+  gate:
+    description: Path to a trusted gate configuration outside the proposed change.
+    default: ""
+  proof-commit:
+    description: Full Git commit ID from a successful trusted proof job.
+    default: ""
+  decision:
+    description: Optional JSON decision output path for gated reviews.
+    default: ""
   compare-contracts:
     description: Show example inputs and results affected by contract edits.
     default: "false"
@@ -44,6 +53,9 @@ runs:
       env:
         RF_BASE: ${{ inputs.base }}
         RF_POLICY: ${{ inputs.policy }}
+        RF_GATE: ${{ inputs.gate }}
+        RF_PROOF: ${{ inputs.proof-commit }}
+        RF_DECISION: ${{ inputs.decision }}
         RF_COMPARE_CONTRACTS: ${{ inputs.compare-contracts }}
         RF_CHECK_QUALITY: ${{ inputs.check-quality }}
         RF_FREEZE_SPECS: ${{ inputs.freeze-specs }}
@@ -57,6 +69,9 @@ runs:
         [ "$RF_FREEZE_SPECS" = "true" ] && args+=(--freeze-specs)
         [ "$RF_CHECK_QUALITY" = "true" ] && args+=(--check-quality)
         [ "$RF_COMPARE_CONTRACTS" = "true" ] && args+=(--compare-contracts)
+        [ -n "$RF_GATE" ] && args+=(--gate "$RF_GATE")
+        [ -n "$RF_PROOF" ] && args+=(--proof-commit "$RF_PROOF")
+        [ -n "$RF_DECISION" ] && args+=(--decision "$RF_DECISION")
         set +e
         PYTHONPATH="$RF_HOME" python -P -m rfrost "${args[@]}"
         status=$?

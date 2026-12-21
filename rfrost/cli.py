@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import approvals, brief, compare, core, history, mcp, needs, policy, quality, report, review, seccomp
+from . import approvals, brief, compare, core, gate, history, mcp, needs, policy, quality, report, review, seccomp
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED_TO_BUILD, EXIT_WIDER = 0, 1, 2, 3
 
@@ -153,14 +153,32 @@ def cmd_quality(args) -> int:
 
 def cmd_review(args) -> int:
     top = review.repo_root(Path(args.repo))
-    crates = args.crate or review.changed_crates(top, args.base, args.head)
-    rules, applied = policy.load(args.policy) if args.policy else ([], [])
+    if args.gate == "":
+        raise ValueError("expected a gate configuration path")
+    if not args.gate and (args.proof_commit is not None or args.decision):
+        raise ValueError("--proof-commit and --decision require --gate")
     sarif_results, md, any_wider, any_finding = [], [], False, False
+    files, approvals_checked = [], []
+    if args.gate:
+        if not args.head or args.crate:
+            raise ValueError("--gate needs --head and cannot be scoped with --crate")
+        args.base = gate.resolve(top, args.base)
+        args.head = gate.resolve(top, args.head)
+        signers, pins = gate.load(Path(args.gate))
+        args.check_quality = args.compare_contracts = True
+        files = review.changed_files(top, args.base, args.head, None)
+        crates = sorted(set(pins) | set(gate.affected(files)))
+        if args.proof_commit != args.head:
+            failure = "No proof job commit supplied." if not args.proof_commit else "Proof job commit differs from review head."
+            sarif_results.append(review.sarif_result("RF005", failure, None, None))
+            print(failure)
+    else:
+        crates = args.crate or review.changed_crates(top, args.base, args.head)
+        if args.freeze_specs or args.check_quality or args.compare_contracts:
+            files = review.changed_files(top, args.base, args.head, args.crate)
+    rules, applied = policy.load(args.policy) if args.policy or args.gate else ([], [])
     md.append(f"## rattle-frost review\n\n`{args.base}` → `{args.head or 'working tree'}`, "
               f"{len(crates)} crate{'s' * (len(crates) != 1)}\n")
-    files = []
-    if args.freeze_specs or args.check_quality or args.compare_contracts:
-        files = review.changed_files(top, args.base, args.head, args.crate)
     if args.check_quality:
         findings = list(review.new_quality_findings(top, args.base, args.head, files))
         md.append("### New contract quality findings (source checks only)\n")
@@ -194,13 +212,26 @@ def cmd_review(args) -> int:
         md.append("No contract edits detected by the source reader.\n")
     for rel in crates:
         head_path = top / rel
+        snapshots = []
         try:
-            old = review.manifest_of(f"{args.base}:{rel}", top) if _exists_at(top, args.base, rel) else None
-            if args.head:
-                new = review.manifest_of(f"{args.head}:{rel}", top) if _exists_at(top, args.head, rel) else None
+            if args.gate:
+                for revision in (args.base, args.head):
+                    snapshots.append(gate.Sources(top, revision, rel))
+                old, new = (src.manifest for src in snapshots)
+                head_path = snapshots[1].path
+                rows = core.load_rows()
+                ok, detail = gate.approval(rel, snapshots[1], signers, pins, rows)
+                approvals_checked.append((rel, ok, detail))
+                print(f"  {rel}: {detail}")
+                if not ok:
+                    sarif_results.append(review.sarif_result("RF006", f"{rel}: {detail}", None, None))
             else:
-                new = core.build_manifest(head_path) if head_path.exists() else None
-            rows = core.load_rows(head_path)
+                old = review.manifest_of(f"{args.base}:{rel}", top) if _exists_at(top, args.base, rel) else None
+                if args.head:
+                    new = review.manifest_of(f"{args.head}:{rel}", top) if _exists_at(top, args.head, rel) else None
+                else:
+                    new = core.build_manifest(head_path) if head_path.exists() else None
+                rows = core.load_rows(head_path)
             if new is None:
                 print(f"{rel}: removed")
                 md.append(f"### `{rel}`\n\nRemoved.\n")
@@ -250,17 +281,35 @@ def cmd_review(args) -> int:
                     sarif_results.append(review.sarif_result("RF002" if f.proved else "RF003",
                                                              f"{f.rule.text}: {f.message}", uri, line))
         finally:
+            for snapshot in snapshots:
+                snapshot.close()
             review.close_snapshots()
     if not crates and not edits and not sarif_results:
         print("no Rattle crate changed")
         md.append("No Rattle crate changed.\n")
+    blocked = (any_wider and not args.allow_wider) or any_finding or frozen
+    if args.gate:
+        data = gate.report(args.base, args.head, args.proof_commit, approvals_checked,
+                           sarif_results, args.allow_wider, applied, args.freeze_specs)
+        data["history_pins"] = {name: pin for name, (_, pin) in pins.items()}
+        data["contract_edits"] = [
+            {"file": file, "line": line, "change": change, "details": details}
+            for file, line, change, details in edits
+        ]
+        blocked = data["decision"] == "block"
+        md.insert(1, gate.markdown(data))
+        print(f"Decision: {data['decision'].upper()}")
+        for item in data["checks"]:
+            print(f"  {item['check']}: {item['status']} — {item['detail']}")
+        if args.decision:
+            Path(args.decision).write_text(json.dumps(data, indent=2) + "\n")
     if args.sarif:
         Path(args.sarif).write_text(json.dumps(review.sarif(sarif_results), indent=1))
         print(f"wrote {args.sarif}", file=sys.stderr)
     if args.markdown:
         Path(args.markdown).write_text("\n".join(md) + "\n")
         print(f"wrote {args.markdown}", file=sys.stderr)
-    return EXIT_WIDER if (any_wider and not args.allow_wider) or any_finding or frozen else EXIT_OK
+    return EXIT_WIDER if blocked else EXIT_OK
 
 
 def _exists_at(top: Path, rev: str, rel: str) -> bool:
@@ -443,6 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("crate")
     s.add_argument("--json", action="store_true")
     s = add("review", cmd_review, "every crate a git change touches: diff, policy, SARIF, Markdown")
+    s.add_argument("--gate", metavar="FILE", help="require pinned approval histories and a matching CI proof commit")
+    s.add_argument("--proof-commit", metavar="SHA", help="full commit ID supplied by a successful trusted proof job")
+    s.add_argument("--decision", metavar="FILE", help="write the gate decision as JSON")
     s.add_argument("--base", required=True, help="the revision to compare against, such as origin/main")
     s.add_argument("--head", help="the revision under review (default: the working tree)")
     s.add_argument("--repo", default=".")

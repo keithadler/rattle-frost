@@ -21,6 +21,11 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: Run the signed review and MCP examples
+        if: matrix.python == '3.12'
+        run: |
+          python examples/gate/demo.py "$RUNNER_TEMP/frost-examples"
+          python examples/agents/session.py
       - name: Installs and runs
         run: |
           python -m pip install .
