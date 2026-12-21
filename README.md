@@ -8,7 +8,7 @@
 approved it.** One pull request report brings together permissions,
 contracts, policy, signed approvals and the commit reported by your proof job.
 
-[Try eight review scenarios](#try-it-in-five-minutes) · [Browse the examples](examples/README.md) · [Set up CI](examples/gate/README.md) · [Release notes](CHANGELOG.md)
+[Try eight review scenarios](#try-it-in-five-minutes) · [Browse the examples](examples/README.md) · [Set up CI](examples/gate/README.md) · [Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md)
 
 [Rattle](https://github.com/anthropics/rattle) can prove properties of a program down to the x86 bytes it runs. It can also
 prove which system calls the program makes. But those limits are AnTT lambda
@@ -892,7 +892,26 @@ These need changes in Rattle itself; a tool outside it can't add them:
 
 ## Roadmap
 
-The path to 1.0, with the release that introduced each check.
+**What wrong implementation would still pass this contract?** That is
+the first question on the [proposed roadmap to 2.0](ROADMAP.md).
+
+Change `result ≡ n * 2` to `result ≤ n * 2` in the greeter example.
+Now both returning zero and returning the input satisfy the relaxed
+contract on all 128 valid inputs. Try the [experiment](examples/challenge/demo.py)
+from a checkout with `python3 examples/challenge/demo.py`. It uses the
+existing source model. No Rattle compiler or Git baseline is required.
+
+| Proposed version | What a reviewer could do |
+|---|---|
+| **1.1** | [Challenge a contract](ROADMAP.md#11-challenge-a-contract) with simple alternative implementations before signing. |
+| **1.2** | [See blind spots](ROADMAP.md#12-account-for-blind-spots) when frost loses the ability to interpret a clause. |
+| **1.3** | [Compare larger contracts](ROADMAP.md#13-compare-larger-contracts) with replayable boundary examples. |
+| **1.4** | [Turn a witness into a test](ROADMAP.md#14-turn-a-witness-into-a-regression-test) against a legacy program and its rewrite. |
+| **1.5** | [Check build provenance](ROADMAP.md#15-bind-the-build-to-the-artifact) against the binary that ships. |
+| **1.6** | [Scope approvals](ROADMAP.md#16-scope-human-approvals) to specific permissions, roles and expiry dates. |
+| **2.0** | [Replay the release decision offline](ROADMAP.md#20-replay-a-release-offline) with independent trust anchors. |
+
+### Shipped through 1.0
 
 | Version | Goal | What reviewers see |
 |---|---|---|

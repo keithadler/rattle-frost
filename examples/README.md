@@ -8,6 +8,7 @@ refusal or a mismatch. Run those individually if your shell stops on errors.
 | If you have… | Start here | Dependencies |
 |---|---|---|
 | 30 seconds | [Inspect a crate](#inspect-a-crate) | Python |
+| A contract to sign | [Challenge the greeter contract](#challenge-the-greeter-contract) | Python |
 | A pull request | [Run eight reviews](#run-eight-reviews) | Python, Git, OpenSSH |
 | A new policy | [Test both sides of a rule](#test-both-sides-of-a-rule) | Python |
 | An AI coding agent | [Connect a client](#connect-a-client) | Python |
@@ -43,6 +44,27 @@ The source fixes writes to descriptor 2. The systemd output explains that
 it can only allow the whole `write` call. If that distinction matters, inspect
 the OCI JSON and its argument constraints with `python3 -m rfrost seccomp
 tests/fixtures/stderr_only`. Generating a filter does not install it.
+
+## Challenge the greeter contract
+
+Run the [roadmap experiment](challenge/demo.py) against the included
+`math::double` fixture. It uses the 1.0 reader directly and changes a
+single symbol in memory.
+
+```bash
+python3 examples/challenge/demo.py
+```
+
+Look for the first newly allowed result, `n=1, result=0`. Then compare the
+two rows for `return 0`. The original guarantee excludes that implementation
+on 127 inputs. The relaxed guarantee admits it on every valid input.
+Returning 1 still fails at zero. That last result illustrates how a single
+boundary value can eliminate an otherwise plausible candidate.
+
+Try adding `("half", lambda n: n // 2)` to the candidate list in a copy of
+the script in the same directory. Predict which contract it satisfies
+before rerunning the experiment. See the [full results and proposed
+challenge command](../ROADMAP.md#11-challenge-a-contract).
 
 ## Run eight reviews
 
