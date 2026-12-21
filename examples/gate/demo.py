@@ -55,12 +55,15 @@ def demo(work, output):
     def review(name, proof, expected, *options):
         prefix = output / name
         frost("review", "--repo", repo, "--base", base, "--head", "HEAD", "--gate", config,
-              "--proof-commit", proof, "--decision", prefix.with_suffix(".json"),
+              "--proof-commit", proof, "--challenge", "--decision", prefix.with_suffix(".json"),
               "--markdown", prefix.with_suffix(".md"), "--sarif", prefix.with_suffix(".sarif"),
               *options, expected=3 if expected else 0)
         data = json.loads(prefix.with_suffix(".json").read_text())
         if data["blocking_rules"] != expected:
             raise SystemExit(f"{name}: unexpected blockers {data['blocking_rules']}")
+        if name == "03-hollow":
+            if not any(f["ruleId"] == "RF104" and f["level"] == "warning" for f in data["findings"]):
+                raise SystemExit("Expected an advisory challenge for the hollow contract")
         print(f"{name:24} {data['decision'].upper():5}  {', '.join(expected)}")
 
     git("init", "-q")

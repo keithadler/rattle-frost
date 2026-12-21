@@ -31,6 +31,7 @@ jobs:
           python -m pip install .
           rattle-frost --version
           rattle-frost explain tests/fixtures/stderr_only
+          rattle-frost challenge examples/challenge/relaxed --function math::double
 
   kernel:
     name: filters on a real kernel

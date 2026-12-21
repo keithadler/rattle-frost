@@ -19,7 +19,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import contracts, core, quality
+from . import challenge, contracts, core, quality
 
 REV_SPEC = re.compile(r"^(?P<rev>[^:\s]+):(?P<path>.*)$")
 
@@ -215,6 +215,27 @@ def new_quality_findings(top, base, head, files):
                 yield f
 
 
+def changed_challenges(top, base, head, files):
+    """Challenge edited headers, including a function whose last clause was removed."""
+    for name, status in files:
+        path = Path(name)
+        if status == "D" or path.suffix != ".rt" or "src" not in path.parts:
+            continue
+        if status in ("T", "U") or (not head and (top / name).is_symlink()):
+            raise ValueError(f"cannot challenge {name}: file type change or conflict")
+        old = {} if status == "A" else _contracts(name, git(top, "show", f"{base}:{name}"))
+        text = git(top, "show", f"{head}:{name}") if head else (top / name).read_text()
+        for key, functions in _contracts(name, text).items():
+            previous = old.get(key, [])
+            headers = Counter(fn.header for fn in previous)
+            had_contract = any("{" in fn.clauses for fn in previous)
+            for fn in functions:
+                if headers[fn.header]:
+                    headers[fn.header] -= 1
+                elif had_contract or "{" in fn.clauses:
+                    yield challenge.analyze(fn, name)
+
+
 def contract_changes(top, base, head, files, compare):
     for name, status in files:
         path = Path(name)
@@ -268,6 +289,9 @@ def changed_crates(top: Path, base: str, head: str | None) -> list[str]:
 # SARIF and Markdown.
 
 RULES = [
+    {"id": "RF104", "name": "ContractChallenge",
+     "shortDescription": {"text": "Review a non-unique, inconsistent or unsupported contract"},
+     "defaultConfiguration": {"level": "warning"}},
     {"id": "RF005", "name": "MissingProofEvidence",
      "shortDescription": {"text": "Missing or mismatched CI proof commit"},
      "defaultConfiguration": {"level": "error"}},

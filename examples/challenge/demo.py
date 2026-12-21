@@ -2,7 +2,7 @@
 # Copyright 2026 Keith Adler
 # SPDX-License-Identifier: Apache-2.0
 
-"""Reproduce the roadmap's small contract experiment using the 1.0 reader."""
+"""Reproduce the roadmap's small contract experiment using the bounded evaluator."""
 
 import sys
 from pathlib import Path

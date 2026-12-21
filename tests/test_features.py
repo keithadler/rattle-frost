@@ -774,12 +774,12 @@ class Mcp(unittest.TestCase):
         self.assertEqual(len(replies), 2)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in replies[1]["result"]["tools"]))
         names = {t["name"] for t in replies[1]["result"]["tools"]}
-        self.assertEqual(names, {"brief", "compare_contracts", "explain", "diff", "why",
+        self.assertEqual(names, {"brief", "challenge", "compare_contracts", "explain", "diff", "why",
                                  "resources", "policy", "quality", "seccomp"})
         self.assertFalse(names & {"approve", "sign", "check"})
 
     def test_structured_output_matches_cli(self):
-        for tool in ("brief", "quality"):
+        for tool in ("brief", "quality", "challenge"):
             args = {"crate": str(FIX / "foreign")}
             reply = self.talk({"id": 1, "method": "tools/call",
                                "params": {"name": tool, "arguments": args}})[0]["result"]

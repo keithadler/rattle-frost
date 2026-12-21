@@ -1,0 +1,7 @@
+// Source-reader fixture. The body doubles correctly but the contract permits less.
+mod math {
+    pub fn double(n: u8) -> u8
+        requires { n < 128 }
+        ensures { result ≤ n * 2 }
+    { n * 2 }
+}

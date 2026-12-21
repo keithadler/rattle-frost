@@ -178,6 +178,35 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.check(), [])
         self.assertEqual(self.check("--freeze-specs", expected=3), ["RF004"])
 
+    def test_contract_challenge_is_advisory_and_pinned(self):
+        self.source.write_text(self.source.read_text().replace("result ≡ n * 2", "result ≤ n * 2"))
+        self.commit()
+        self.approve()
+        self.source.write_text(self.source.read_text().replace("result ≤ n * 2", "true"))
+        self.assertEqual(self.check(), [])
+        self.assertEqual(json.loads(self.sarif.read_text())["runs"][0]["results"], [])
+        self.assertEqual(self.check("--challenge"), [])
+        report = json.loads(self.report.read_text())
+        item, = report["challenges"]
+        self.assertEqual(item["ambiguity"]["inputs"], {"n": 1})
+        self.assertEqual(item["file"], "apps/greeter/src/main.rt")
+        finding, = [f for f in report["findings"] if f["ruleId"] == "RF104"]
+        self.assertEqual(finding["level"], "warning")
+        self.assertIn("2*n", self.md.read_text())
+
+    def test_challenge_ignores_body_and_detects_removed_clauses(self):
+        self.source.write_text(self.source.read_text().replace("{ n * 2 }", "{ n + n }"))
+        self.commit()
+        self.check("--challenge")
+        self.assertEqual(json.loads(self.report.read_text())["challenges"], [])
+        self.source.write_text(self.source.read_text().replace("requires { n < 128 }", "")
+                               .replace("ensures { result ≡ n * 2 }", ""))
+        self.commit()
+        self.assertEqual(self.check("--challenge", expected=3), ["RF006"])
+        item, = json.loads(self.report.read_text())["challenges"]
+        self.assertEqual(item["valid_inputs"], 256)
+        self.assertEqual(item["status"], "multiple")
+
     def test_strict_config(self):
         for bad in ('{"crates":{},"crates":{}}', '{"allowed_signers":"s","crates":{"../evil":{}}}',
                     '{"allowed_signers":"a","crates":{"x":{"history":"log","head":"short"}}}'):

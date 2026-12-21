@@ -48,7 +48,7 @@ tests/fixtures/stderr_only`. Generating a filter does not install it.
 ## Challenge the greeter contract
 
 Run the [roadmap experiment](challenge/demo.py) against the included
-`math::double` fixture. It uses the 1.0 reader directly and changes a
+`math::double` fixture. It uses the bounded evaluator directly and changes a
 single symbol in memory.
 
 ```bash
@@ -63,8 +63,58 @@ boundary value can eliminate an otherwise plausible candidate.
 
 Try adding `("half", lambda n: n // 2)` to the candidate list in a copy of
 the script in the same directory. Predict which contract it satisfies
-before rerunning the experiment. See the [full results and proposed
-challenge command](../ROADMAP.md#11-challenge-a-contract).
+before rerunning the experiment. See the [full results and challenge
+criteria](../ROADMAP.md#11-challenge-a-contract).
+
+### Run the v1.1 evaluator
+
+From the repository root, try the original guarantee,
+the [looser version](challenge/relaxed/src/lib.rt), and an [intentional
+constant](challenge/boundaries/src/lib.rt).
+
+```bash
+python3 -m rfrost challenge tests/fixtures/greeter_v1 --function math::double
+python3 -m rfrost challenge examples/challenge/relaxed --function math::double
+python3 -m rfrost challenge examples/challenge/boundaries --function fixed
+```
+
+`fixed` must return 42. It has one possible input tuple, the empty tuple.
+A constant is the intended implementation here. Compare that with
+`may_deny`, where both unconditional approval and unconditional denial fit
+the deliberately weak promise.
+
+```bash
+python3 -m rfrost challenge examples/challenge/boundaries --function may_deny
+python3 -m rfrost challenge examples/challenge/boundaries --json
+```
+
+The second command deliberately exits **2**. Its JSON still includes the
+complete results for the supported functions.
+
+| Function | Expected result | Why |
+|---|---|---|
+| `fixed` | `unique` | Only 42 satisfies the postcondition. |
+| `may_deny` | `multiple` | Both Boolean results are allowed for each input. |
+| `never` | `empty_domain` | No byte is both less than 1 and greater than 0. |
+| `impossible` | `no_result` | At zero, no unsigned byte is smaller. |
+| `larger` | `unknown` | The signature uses `u16`. |
+| `over_budget` | `unknown` | Two byte inputs and a byte result require 16,777,216 combinations. |
+
+To list expressions that survive the relaxed contract:
+
+```bash
+python3 -m rfrost challenge examples/challenge/relaxed --json |
+  python3 -c 'import json, sys
+for fn in json.load(sys.stdin)["functions"]:
+    print(fn["function"], fn["status"], [c["expression"] for c in fn.get("candidates", []) if c["survives"]])'
+```
+
+Expected output is `math::double multiple ['0', 'n', '2*n']`. Check the
+status before interpreting an empty candidate list. For a pull request,
+run `python3 -m rfrost review --base origin/main --head HEAD --challenge
+--compare-contracts --markdown review.md --sarif review.sarif`. The comparison
+explains the change from the base. The challenge explains the current
+promise in isolation.
 
 ## Run eight reviews
 
@@ -82,14 +132,20 @@ python3 examples/gate/demo.py ./frost-demo
 |---|---|---|---|
 | `01-body` | PASS | `n * 2` became `n + n` in the body | The contract stayed fixed. This is a review result, not a proof of the rewrite. |
 | `02-stale-proof` | BLOCK | The job reported the earlier commit | RF005. Rebuild the exact reviewed commit. |
-| `03-hollow` | BLOCK | The postcondition became `true` | RF006 and RF101. Look for `n=0, result=1`. |
+| `03-hollow` | BLOCK | The postcondition became `true` | RF006 and RF101 block. RF104 separately shows which return expressions survive. |
 | `04-wider` | BLOCK | File access and an unrestricted math module appeared | RF001 and RF006. Inspect `specs/Allows.antt`. |
 | `05-approved` | BLOCK | A person signed the new limits | RF001. The base comparison remains strict. |
 | `06-accepted` | PASS | The same signed change runs with `--allow-wider` | RF001 remains in the report as a finding. |
 | `07-policy` | BLOCK | The [greeter rule](gate/greeter.policy) forbids opening files | RF002. Approval does not waive policy. |
 | `08-frozen` | BLOCK | A freeze protects the old specification | RF004. The new approval cannot override a freeze. |
 
-Open `frost-demo/03-hollow.md` first. Compare it with `06-accepted.md` and
+Open `frost-demo/03-hollow.md` first. Find the newly allowed pair
+`n=0, result=1` under the contract comparison. Then look under contract
+challenges to see why returning a constant now works for every valid
+input. The warning is advisory. Inspect `blocking_rules` in the JSON to
+see which checks actually stopped the change.
+
+Compare that report with `06-accepted.md` and
 `07-policy.md`. Each scenario also writes a JSON decision and a SARIF report.
 The same run produces `timeline.json`, `brief.json` and `audit.html`.
 The private key and working repository disappear when the demo exits.
@@ -146,9 +202,9 @@ permissions you intended to remove.
 python3 examples/agents/session.py
 ```
 
-The [stdio client](agents/session.py) initializes MCP, lists the nine
-read-only tools, and sends `brief`, `why`, `resources` and `quality` requests.
-It uses the fixture on disk. It needs no API key, model or running server.
+The [stdio client](agents/session.py) initializes MCP, lists the ten
+read-only tools, and sends `brief`, `why`, `resources`, `quality` and `challenge` requests.
+It uses the fetcher and relaxed contract fixtures on disk. It needs no API key, model or running server.
 Look for the `config` policy finding and `RF103 fetch::ask`.
 
 For an agent task, use a brief like this:

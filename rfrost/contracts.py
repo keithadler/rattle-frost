@@ -75,6 +75,15 @@ def parse(fn):
     return inputs, outputs, pre, post
 
 
+def bounded_domains(inputs, outputs, checks):
+    domains = [DOMAINS[t] for t in inputs.values()]
+    results = DOMAINS[outputs["result"]] if outputs else (None,)
+    size = math.prod(map(len, domains)) * len(results)
+    if size > 65_536 or size * checks > 1_048_576:
+        raise Unsupported("comparison budget exceeded")
+    return domains, results
+
+
 def compare(old, new):
     """Report one witness per direction. Only compare results on shared inputs."""
     try:
@@ -86,12 +95,8 @@ def compare(old, new):
         other, returns, new_pre, new_post = parse(new)
         if list(inputs.items()) != list(other.items()) or outputs != returns:
             raise Unsupported("changed signature")
-        domains = [DOMAINS[t] for t in inputs.values()]
-        results = DOMAINS[outputs["result"]] if outputs else (None,)
-        size = math.prod(map(len, domains)) * len(results)
         checks = sum(map(len, (pre, post, new_pre, new_post)))
-        if size > 65_536 or size * checks > 1_048_576:
-            raise Unsupported("comparison budget exceeded")
+        domains, results = bounded_domains(inputs, outputs, checks)
         found = {}
         shared = False
 

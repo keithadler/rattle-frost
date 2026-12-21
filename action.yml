@@ -25,6 +25,9 @@ inputs:
   compare-contracts:
     description: Show example inputs and results affected by contract edits.
     default: "false"
+  challenge:
+    description: Try simple return expressions against edited contracts (advisory).
+    default: "false"
   check-quality:
     description: Report new contract quality findings and fail on new errors.
     default: "false"
@@ -57,6 +60,7 @@ runs:
         RF_PROOF: ${{ inputs.proof-commit }}
         RF_DECISION: ${{ inputs.decision }}
         RF_COMPARE_CONTRACTS: ${{ inputs.compare-contracts }}
+        RF_CHALLENGE: ${{ inputs.challenge }}
         RF_CHECK_QUALITY: ${{ inputs.check-quality }}
         RF_FREEZE_SPECS: ${{ inputs.freeze-specs }}
         RF_ALLOW_WIDER: ${{ inputs.allow-wider }}
@@ -72,6 +76,7 @@ runs:
         [ -n "$RF_GATE" ] && args+=(--gate "$RF_GATE")
         [ -n "$RF_PROOF" ] && args+=(--proof-commit "$RF_PROOF")
         [ -n "$RF_DECISION" ] && args+=(--decision "$RF_DECISION")
+        [ "$RF_CHALLENGE" = "true" ] && args+=(--challenge)
         set +e
         PYTHONPATH="$RF_HOME" python -P -m rfrost "${args[@]}"
         status=$?

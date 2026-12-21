@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0 (20 December 2026)
+
+Could a function always return zero and still satisfy its contract?
+[Try the two greeter examples](https://github.com/keithadler/rattle-frost/blob/v1.1.0/examples/README.md#challenge-the-greeter-contract).
+Changing equality to an upper bound lets three simple implementations
+satisfy the relaxed promise on all 128 valid inputs.
+
+- Added `challenge CRATE [--function PATH] [--json]` to try simple return
+  expressions across every admitted input in the bounded source model.
+  Show the first rejection, ambiguous results, empty input domains,
+  impossible returns and unsupported comparisons.
+- Added signed approval previews, structured agent brief findings and a
+  read-only MCP `challenge` tool. No proof or program execution is involved.
+- Enable `review --challenge` or the Action input `challenge` for advisory
+  RF104 annotations on edited contracts. Gated decisions include the data.
+
 ## 1.0.0 (20 December 2026)
 
 Run [eight offline reviews](https://github.com/keithadler/rattle-frost/blob/v1.0.0/examples/README.md#run-eight-reviews)

@@ -20,8 +20,9 @@ review:
       run: |
         mkdir "$RUNNER_TEMP/trust"
         git archive "$BASE:.frost" | tar -x -C "$RUNNER_TEMP/trust"
-    - uses: keithadler/rattle-frost@v1.0.0
+    - uses: keithadler/rattle-frost@v1.1.0
       with:
+        challenge: "true"  # Advisory RF104 findings on edited contracts
         gate: ${{ runner.temp }}/trust/gate.json
         proof-commit: ${{ needs.proof.result == 'success' && needs.proof.outputs.verified_commit || '' }}
         policy: ${{ runner.temp }}/trust/service.policy

@@ -14,8 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0     # the base revision has to be there to compare against
-      - uses: keithadler/rattle-frost@v1.0.0
+      - uses: keithadler/rattle-frost@v1.1.0
         with:
+          challenge: "true"  # Advisory RF104 findings on edited contracts
           compare-contracts: "true"  # Show example inputs and results in the summary.
           check-quality: "true"  # Block new contract errors and report warnings.
           # freeze-specs: "true"  # Uncomment to freeze contracts during a rewrite.

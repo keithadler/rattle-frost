@@ -1,0 +1,27 @@
+// Synthetic reader inputs, including intentionally impossible contracts.
+// No crate in this directory is a Rattle build or proof.
+fn fixed() -> u8
+    ensures { result ≡ 42 }
+{ 42 }
+
+fn may_deny(requested: bool) -> bool
+    ensures { true }
+{ requested }
+
+fn never(n: u8) -> u8
+    requires { n < 1 }
+    requires { n > 0 }
+    ensures { result ≡ n }
+{ n }
+
+fn impossible(n: u8) -> u8
+    ensures { result < n }
+{ n }
+
+fn larger(n: u16) -> u16
+    ensures { result ≡ n }
+{ n }
+
+fn over_budget(x: u8, y: u8) -> u8
+    ensures { result ≡ x }
+{ x }

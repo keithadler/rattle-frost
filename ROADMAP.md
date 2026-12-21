@@ -4,11 +4,11 @@
 implementation they would regret approving.** That works even on day one,
 when there is no earlier spec, no legacy C program and no failing test.
 
-These are proposed milestones. Version numbers express priority, not dates.
-The [1.0 release](CHANGELOG.md#100-20-december-2026) remains the shipped
-baseline. The example below runs today. Future command names are proposals.
+[Version 1.1.0](CHANGELOG.md#110-20-december-2026) shipped contract
+challenges. The next proposed milestone is [accounting for blind spots](#12-account-for-blind-spots).
+Later version numbers indicate priority and may change.
 
-## The experiment that picks the next release
+## The experiment behind contract challenges
 
 The [greeter fixture](tests/fixtures/greeter_v1/src/main.rt) has a function
 called `double`. Its precondition keeps doubling within the range of a byte.
@@ -42,11 +42,11 @@ valid inputs. It neither compiles the fixture nor edits it. An upper bound
 might be intentional. The reviewer decides whether these alternatives are
 acceptable. The actual implementation could be perfectly correct.
 
-## Proposed sequence
+## Release sequence
 
 | Target | Reviewer question | Deliverable |
 |---|---|---|
-| [1.1](#11-challenge-a-contract) | What behavior could pass this spec? | Concrete alternative implementations before approval |
+| [1.1](#11-challenge-a-contract) · Released | What behavior could pass this spec? | Concrete alternative implementations before approval |
 | [1.2](#12-account-for-blind-spots) | What did frost fail to read? | A coverage inventory and explicit unknowns |
 | [1.3](#13-compare-larger-contracts) | Can we explain changes beyond byte-sized examples? | Typed comparisons with independently replayable witnesses |
 | [1.4](#14-turn-a-witness-into-a-regression-test) | Does the rewrite actually differ? | A regression case that runs against both binaries |
@@ -56,29 +56,23 @@ acceptable. The actual implementation could be perfectly correct.
 
 ### 1.1 Challenge a contract
 
-**Proposed interface:** `rattle-frost challenge CRATE --function math::double`.
-Reuse the bounded evaluator in [contracts.py](rfrost/contracts.py). The
-first release should work without a model, solver, Git baseline or compiler.
+**Released in [v1.1.0](https://github.com/keithadler/rattle-frost/releases/tag/v1.1.0).**
+[Try the CLI](README.md#challenge-a-contract) from the repository root.
 
-1. Enumerate the admitted inputs and determine which results each permits.
-   Report an empty input domain separately. If a valid input permits no
-   result, show that input before discussing alternatives.
-2. Try a small, named set of type-correct candidates. Start with Boolean
-   constants, integer constants, and returning a compatible parameter.
-   Include the number of valid inputs and the first rejecting input for
-   each eliminated candidate.
-3. Distinguish an example that fits one input from an expression that
-   survives every supported input. If a result is uniquely determined,
-   say so. A uniquely determined result can still be wrong.
-4. Show the findings before signing, in the agent brief, and as an opt-in
-   review annotation. Keep the first release advisory. Intentional constant
-   functions and intentionally loose bounds are useful negative controls.
+```bash
+python3 -m rfrost challenge examples/challenge/relaxed --function math::double
+```
 
-**Ship when** the four rows above are reproducible, a Boolean contract
-admits a constant result when appropriate, and contradictory, unsupported
-or over-budget cases never get a clean verdict. Test the CLI, JSON, and
-read-only MCP response against the same fixtures. Avoid a single strength
-score. A concrete survivor is much easier to judge.
+The [evaluator](rfrost/challenge.py) checks each candidate against every
+valid input in the supported domain. It reports the first rejection and
+distinguishes a uniquely determined result from multiple permitted results.
+Empty domains, impossible returns and unknowns are separate outcomes.
+
+The [boundary fixtures](examples/challenge/boundaries/src/lib.rt) include
+an intentional constant and an intentionally loose Boolean promise.
+[Regression tests](tests/test_challenge.py) cover the experiment above
+and compare the CLI, agent brief and read-only MCP results. Review
+annotations stay advisory so a reviewer can judge intent.
 
 ### 1.2 Account for blind spots
 

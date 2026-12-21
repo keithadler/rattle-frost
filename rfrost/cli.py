@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import approvals, brief, compare, core, gate, history, mcp, needs, policy, quality, report, review, seccomp
+from . import approvals, brief, challenge, compare, core, gate, history, mcp, needs, policy, quality, report, review, seccomp
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED_TO_BUILD, EXIT_WIDER = 0, 1, 2, 3
 
@@ -24,7 +24,7 @@ words, compares versions by capability, checks policy, binds approvals, and
 turns the proof into a seccomp filter. Only compare runs user-supplied programs.
 
 Exit status: 0 fine, 3 review refused or comparison differed,
-2 refused to produce output, 1 an error."""
+2 refused output or incomplete challenge, 1 an error."""
 
 
 def automated(args) -> bool:
@@ -142,6 +142,15 @@ def cmd_brief(args) -> int:
     return EXIT_OK
 
 
+def cmd_challenge(args) -> int:
+    data = challenge.report(Path(args.crate), args.function)
+    print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else challenge.render(data))
+    items = data["functions"]
+    if not items or any(item["status"] not in ("unique", "multiple") for item in items):
+        return EXIT_REFUSED_TO_BUILD
+    return EXIT_OK
+
+
 def cmd_quality(args) -> int:
     findings = quality.check(Path(args.crate))
     if args.json:
@@ -174,7 +183,7 @@ def cmd_review(args) -> int:
             print(failure)
     else:
         crates = args.crate or review.changed_crates(top, args.base, args.head)
-        if args.freeze_specs or args.check_quality or args.compare_contracts:
+        if args.freeze_specs or args.check_quality or args.compare_contracts or args.challenge:
             files = review.changed_files(top, args.base, args.head, args.crate)
     rules, applied = policy.load(args.policy) if args.policy or args.gate else ([], [])
     md.append(f"## rattle-frost review\n\n`{args.base}` → `{args.head or 'working tree'}`, "
@@ -189,6 +198,21 @@ def cmd_review(args) -> int:
             sarif_results.append(review.sarif_result(f.rule, f"{f.function}: {f.message}", f.file, f.line))
         if not findings:
             md.append("No new findings.")
+        md.append("")
+    challenged = []
+    if args.challenge:
+        challenged = list(review.changed_challenges(top, args.base, args.head, files))
+        md.append("### Contract challenges (source model, advisory)\n")
+        for item in challenged:
+            text = f"{item['function']}: {challenge.summary(item)}"
+            location = f"{item['file']}:{item['line']}"
+            print(f"  {location} {text}")
+            md.append(f"- `{location}` {text}")
+            if item["status"] != "unique":
+                sarif_results.append(review.sarif_result("RF104", text, item["file"], item["line"]))
+        if not challenged:
+            print("No changed inline contracts to challenge.")
+            md.append("No changed inline contracts to challenge.")
         md.append("")
     edits = []
     if args.freeze_specs or args.compare_contracts:
@@ -291,6 +315,8 @@ def cmd_review(args) -> int:
     if args.gate:
         data = gate.report(args.base, args.head, args.proof_commit, approvals_checked,
                            sarif_results, args.allow_wider, applied, args.freeze_specs)
+        if args.challenge:
+            data["challenges"] = challenged
         data["history_pins"] = {name: pin for name, (_, pin) in pins.items()}
         data["contract_edits"] = [
             {"file": file, "line": line, "change": change, "details": details}
@@ -337,6 +363,9 @@ def cmd_approve(args) -> int:
     if automated(args):
         print("refused: an unattended run can't approve its own capabilities.", file=sys.stderr)
         return EXIT_WIDER
+    if args.sign_with:
+        preview = challenge.report(Path(args.crate))
+        print(challenge.render(preview), flush=True)
     if args.history:
         if not args.sign_with or not args.allowed_signers:
             raise ValueError("--history needs --sign-with and --allowed-signers")
@@ -488,6 +517,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--base", help="compare the working crate with this Git revision")
     s.add_argument("-p", "--policy", action="append", default=[], metavar="FILE")
     s.add_argument("--json", action="store_true")
+    s = add("challenge", cmd_challenge, "try simple return expressions against inline contracts")
+    s.add_argument("crate")
+    s.add_argument("--function", help="exact function path, such as math::double")
+    s.add_argument("--json", action="store_true")
     s = add("quality", cmd_quality, "flag hollow contracts and missing result constraints in source")
     s.add_argument("crate")
     s.add_argument("--json", action="store_true")
@@ -504,6 +537,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--markdown", metavar="FILE")
     s.add_argument("--compare-contracts", action="store_true",
                    help="show example inputs and results affected by contract edits (advisory)")
+    s.add_argument("--challenge", action="store_true", help="challenge changed inline contracts (advisory)")
     s.add_argument("--check-quality", action="store_true",
                    help="report new contract quality findings and fail on new errors")
     s.add_argument("--freeze-specs", action="store_true",

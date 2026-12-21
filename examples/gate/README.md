@@ -101,7 +101,7 @@ The equivalent CLI invocation assumes the trusted CI job provided
 
 ```bash
 rattle-frost review --base origin/main --head HEAD \
-  --gate /trusted/frost/gate.json --proof-commit "$PROVED_COMMIT" \
+  --gate /trusted/frost/gate.json --challenge --proof-commit "$PROVED_COMMIT" \
   -p /trusted/frost/service.policy --decision decision.json \
   --markdown review.md --sarif review.sarif
 ```
@@ -124,6 +124,7 @@ syntax. Inspect unsupported expressions and run Rattle's proofs separately.
 | RF005 | The trusted job's commit ID was missing or stale. | Check job success and compare both full SHAs. |
 | RF006 | Approval is missing, invalid, stale or insufficient. | Check the pinned digest, principal, scope, contract edits and permissions. |
 | RF101 / RF102 | A new trivial postcondition or impossible precondition appeared. | Review the clause and intended inputs. |
+| RF104 | A contract challenge found ambiguity, inconsistency or an unknown outcome (advisory in 1.1). | Inspect the allowed expressions, first counterexample or skip reason. |
 | RF103 | A scalar return has no visible guarantee. | Determine whether another contract constrains it. |
 
 Read `decision` and `blocking_rules` for enforcement. A SARIF finding can

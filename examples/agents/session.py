@@ -29,6 +29,8 @@ messages = [
     tool(4, "why", call="unlinkat"),
     tool(5, "resources"),
     tool(6, "quality"),
+    request(7, "tools/call", {"name": "challenge", "arguments": {
+        "crate": str(ROOT / "examples/challenge/relaxed"), "function": "math::double"}}),
 ]
 
 with subprocess.Popen([sys.executable, ROOT / "rattle_frost.py", "mcp"], text=True,
@@ -50,7 +52,7 @@ with subprocess.Popen([sys.executable, ROOT / "rattle_frost.py", "mcp"], text=Tr
                 print("Crate:", brief["crate"], "Approval checked:", brief["approval_checked"])
                 for violation in brief["violations"]:
                     print("Review:", violation["message"])
-            elif reply["id"] in (4, 5):
+            elif reply["id"] in (4, 5, 7):
                 print(result["content"][0]["text"])
             elif reply["id"] == 6:
                 for finding in result["structuredContent"]["findings"]:

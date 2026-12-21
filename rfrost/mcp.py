@@ -17,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import brief, core, needs, policy, quality, review, seccomp
+from . import brief, challenge, core, needs, policy, quality, review, seccomp
 
 PROTOCOL = "2025-06-18"
 
@@ -25,6 +25,11 @@ CRATE = {"type": "string", "description": "Working crate folder"}
 BASE = {"type": "string", "description": "Git revision to compare with the working tree"}
 
 TOOLS = [
+    {"name": "challenge", "description": "Try simple return expressions against recognized inline contracts. "
+                                         "Source model only. No code execution or proof.",
+     "inputSchema": {"type": "object", "properties": {"crate": CRATE,
+                     "function": {"type": "string", "description": "Exact function path, e.g. math::double"}},
+                     "required": ["crate"], "additionalProperties": False}},
     {"name": "brief", "description": "Read current limits, contracts, policy and quality before editing. "
                                      "Optional base includes changes. No approval or proof is checked.",
      "inputSchema": {"type": "object", "properties": {"crate": CRATE, "base": BASE,
@@ -70,6 +75,9 @@ def _capture(fn, *args, **kwargs) -> str:
 
 
 def _result(name, args):
+    if name == "challenge":
+        data = challenge.report(Path(args["crate"]), args.get("function"))
+        return challenge.render(data), data
     if name == "brief":
         data = brief.build(Path(args["crate"]), args.get("base"), rules_text=args.get("rules", ""))
         return brief.render(data), data

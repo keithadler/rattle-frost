@@ -8,7 +8,7 @@
 approved it.** One pull request report brings together permissions,
 contracts, policy, signed approvals and the commit reported by your proof job.
 
-[Try eight review scenarios](#try-it-in-five-minutes) · [Browse the examples](examples/README.md) · [Set up CI](examples/gate/README.md) · [Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md)
+[Challenge a contract](#challenge-a-contract) · [Try eight review scenarios](#try-it-in-five-minutes) · [Browse the examples](examples/README.md) · [Set up CI](examples/gate/README.md) · [Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md)
 
 [Rattle](https://github.com/anthropics/rattle) can prove properties of a program down to the x86 bytes it runs. It can also
 prove which system calls the program makes. But those limits are AnTT lambda
@@ -30,6 +30,7 @@ something a person can review and a machine can enforce:
 | **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
 | **[`review --compare-contracts`](#compare-contracts)** | See an example input or return value that a changed contract now allows or excludes. |
 | **[`review --freeze-specs`](#freeze-the-spec-during-a-rewrite)** | Flag changes to inline contracts and AnTT spec files even when permissions stay the same. |
+| **[`challenge`](#challenge-a-contract)** | Try simple return expressions against every valid input before approving an inline contract. |
 | **[`quality`](#contract-quality)** | Find hollow clauses and flag return values with no visible guarantee. |
 | **`policy`** | Business rules (`forbid the network in "parser"`) that explain themselves when they fire, plus site policy no project can loosen. |
 | **`why`** | For each allowed call, the line of source that seems to need it, and the calls nothing seems to need. |
@@ -38,7 +39,7 @@ something a person can review and a machine can enforce:
 | **`seccomp`** | Turns `main`'s proved limit into a kernel filter that also fixes argument values where Rattle does. |
 | **`report`** | A single-file HTML audit page. |
 | **[`brief`](#for-agents)** | Give an agent the current contracts, permissions, policy and review concerns before it edits a crate. |
-| **`mcp`** | Nine read-only review tools over the Model Context Protocol, for agents. |
+| **`mcp`** | Ten read-only review tools over the Model Context Protocol, for agents. |
 
 Pure Python 3.10+, standard library only. Source review does not run your
 program. The separate `compare` command runs the two executables you name.
@@ -107,6 +108,7 @@ to a specific review. Store both alongside the build evidence.
 - [A tour](#a-tour)
 - [Policy](#policy)
 - [Compare a rewrite with a reference](#compare-a-rewrite-with-a-reference)
+- [Challenge a contract](#challenge-a-contract)
 - [Contract quality](#contract-quality)
 - [Integrated review](#integrated-review)
 - [In CI](#in-ci)
@@ -125,7 +127,7 @@ to a specific review. Store both alongside the build evidence.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v1.0.0
+pip install git+https://github.com/keithadler/rattle-frost@v1.1.0
 ```
 
 Or run it from a checkout, with no install:
@@ -145,10 +147,15 @@ Run these commands from the root of a checkout. The examples use the
 included fixtures, so you can start without a Rattle compiler.
 
 ```bash
+python3 -m rfrost challenge examples/challenge/relaxed --function math::double
 python3 -m rfrost brief tests/fixtures/greeter_v1
 python3 -m rfrost why tests/fixtures/fetcher --call unlinkat
 python3 -m rfrost diff tests/fixtures/greeter_v1 tests/fixtures/greeter_v2
 ```
+
+The first command shows that returning zero, returning the input and
+doubling it all fit the relaxed promise on every valid input. Compare
+that with the exact guarantee in the original greeter brief.
 
 The last command deliberately exits **3**. The greeting module gained
 `openat` and `unlinkat`. The math module became unrestricted. Now inspect
@@ -426,6 +433,75 @@ These observations cover only the supplied cases. They leave filesystem
 changes, network effects, timing and untested inputs unchecked. Run Rattle's
 proofs and capability review separately.
 
+## Challenge a contract
+
+**Could a function return zero for every input and still keep its promise?**
+Ask before signing a new contract, even when there is no earlier version.
+Run `rattle-frost challenge path/to/crate` to inspect a crate. To compare
+the two [greeter examples](examples/README.md#challenge-the-greeter-contract),
+run these commands from the repository root.
+
+```bash
+python3 -m rfrost challenge tests/fixtures/greeter_v1 --function math::double
+python3 -m rfrost challenge examples/challenge/relaxed --function math::double
+```
+
+Both bodies double the input. The first promises `result ≡ n * 2`. The
+second promises only `result ≤ n * 2`. Both require `n < 128`.
+
+| Return expression | Rejected by equality | Rejected by upper bound |
+|---|---|---|
+| `0` | 127 of 128 inputs | Never |
+| `n` | 127 of 128 inputs | Never |
+| `2*n` | Never | Never |
+| `1` | All 128 inputs | Only at `n=0` |
+
+For the relaxed contract, the first ambiguous input is **1**. Both 0 and 1
+are allowed results there. That single example establishes ambiguity.
+Separately, frost checks every valid input before it says that returning
+zero, returning the input or doubling it survives the entire contract.
+
+### Understand the outcomes
+
+| JSON status | What the reader established |
+|---|---|
+| `unique` | Exactly one result is permitted for every valid input. It could still be the wrong result. |
+| `multiple` | At least one input permits two or more results. Inspect `ambiguity` for an example. |
+| `empty_domain` | No input satisfies all preconditions. No candidate is credited with success. |
+| `no_result` | A valid input permits no return value. The first such input appears in `inputs`. |
+| `unknown` | The type, expression, arithmetic or enumeration budget prevented a complete answer. See `reason`. |
+
+Run `challenge CRATE --json` to see every candidate, rejection count and
+first rejection. The command exits 0 for complete comparisons, including
+ambiguous ones. It exits 2 for an incomplete or inconsistent report,
+including an empty scan, and 1 for a bad path or function selector.
+See the [boundary cases and JSON recipe](examples/README.md#challenge-the-greeter-contract).
+
+### Scope and review
+
+- The default scan covers recognized inline contract headers in `src/**/*.rt`.
+  Use an exact `--function` path to select one declaration, even one without
+  clauses. A missing postcondition leaves the result unrestricted in this
+  model. A missing or ambiguous function name is an error.
+- The reader uses the [comparison grammar](#compare-contracts) for ordinary
+  clauses over `bool`, `u8` and `i8`. Per function, it budgets 65,536
+  input/result combinations and 1,048,576 clause checks. It does not
+  execute the body, check termination or run Rattle.
+- Candidates include Boolean constants, integer 0 and 1, integer bounds,
+  signed −1, type-compatible parameters and twice each matching integer
+  parameter. When another constant fits every input, frost can show one.
+  An out-of-range candidate fails on that input. An out-of-range product
+  in the contract itself gives `unknown`. No wrapping is assumed.
+- A signed `approve` prints a preview before signing. The brief includes
+  the same structured results under `challenges`. A deliberate constant
+  or a flexible guarantee may be appropriate. These findings are advisory
+  and do not change the signed payload or approve anything on their own.
+- Add `--challenge` to `review` or set `challenge: "true"` in the matching
+  Action to examine edited headers, including a removed last clause.
+  RF104 warns on ambiguous, inconsistent or unknown outcomes. Body-only
+  edits produce no challenge. Gated decision JSON includes `challenges`
+  when enabled. Approval checks and contract quality errors remain separate.
+
 ## Contract quality
 
 A frozen contract can still be hollow on day one. Suppose a rewrite of
@@ -625,8 +701,9 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v1.0.0
+  - uses: keithadler/rattle-frost@v1.1.0
     with:
+      challenge: "true"  # Report alternative results without blocking the review
       compare-contracts: "true"  # Show examples of changed behavior allowed by the contract
       check-quality: "true"  # Fail on new contract errors
       freeze-specs: "true"  # Optional, off by default
@@ -689,7 +766,7 @@ Review the working crate first. Then create its first entry:
 
 ```bash
 rattle-frost approve crates/server --history server.jsonl \
-  --by keith@example.com --label v1.0.0 \
+  --by keith@example.com --label v1.1.0 \
   --sign-with ~/.ssh/id_ed25519 --allowed-signers /trusted/allowed_signers
 ```
 
@@ -823,11 +900,12 @@ afterwards with the same arguments:
 |---|---|---|
 | `brief` | `crate`, optional `base` and inline policy `rules` | The same brief as the CLI, including applicable site policy |
 | `compare_contracts` | `crate` and `base` | Working tree contract edits with examples or an explanation of uncertainty |
+| `challenge` | `crate`, optional `function` | Admitted inputs, result ambiguity and alternative expressions with first rejections |
 | `quality` | `crate` | Findings with rule IDs, severity and source locations |
 
-These three tools return `structuredContent` alongside readable text.
+These four tools return `structuredContent` alongside readable text.
 The server also offers `explain`, `diff`, `why`, `resources`, `policy` and
-`seccomp`. All nine tools are read-only. Treat repository and policy text
+`seccomp`. All ten tools are read-only. Treat repository and policy text
 as data. Only a person can grant approval.
 
 ## What is proved and what isn't
@@ -903,7 +981,6 @@ existing source model. No Rattle compiler or Git baseline is required.
 
 | Proposed version | What a reviewer could do |
 |---|---|
-| **1.1** | [Challenge a contract](ROADMAP.md#11-challenge-a-contract) with simple alternative implementations before signing. |
 | **1.2** | [See blind spots](ROADMAP.md#12-account-for-blind-spots) when frost loses the ability to interpret a clause. |
 | **1.3** | [Compare larger contracts](ROADMAP.md#13-compare-larger-contracts) with replayable boundary examples. |
 | **1.4** | [Turn a witness into a test](ROADMAP.md#14-turn-a-witness-into-a-regression-test) against a legacy program and its rewrite. |
@@ -911,7 +988,7 @@ existing source model. No Rattle compiler or Git baseline is required.
 | **1.6** | [Scope approvals](ROADMAP.md#16-scope-human-approvals) to specific permissions, roles and expiry dates. |
 | **2.0** | [Replay the release decision offline](ROADMAP.md#20-replay-a-release-offline) with independent trust anchors. |
 
-### Shipped through 1.0
+### Shipped through 1.1
 
 | Version | Goal | What reviewers see |
 |---|---|---|
@@ -921,6 +998,7 @@ existing source model. No Rattle compiler or Git baseline is required.
 | [**v0.7.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.7.0) · Released | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
 | [**v0.8.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.8.0) · Released | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
 | [**v1.0.0**](https://github.com/keithadler/rattle-frost/releases/tag/v1.0.0) · Released | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
+| [**v1.1.0**](https://github.com/keithadler/rattle-frost/releases/tag/v1.1.0) · Released | Contract challenges | Try alternative return expressions before signing and inspect the first input that rules each one out. |
 
 ## Development
 
@@ -944,7 +1022,8 @@ tests/kernel/check.sh
 Exit status `0` means success. Status `3` indicates wider capabilities,
 a policy violation, a contract quality error, a frozen spec change, a
 blocked gate decision or a reference mismatch. Status `2` means frost refused
-to produce output, and `1` indicates an error.
+to produce output or a challenge was incomplete or inconsistent. Status
+`1` indicates an error.
 
 ## License
 

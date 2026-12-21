@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from pathlib import Path
 
-from . import core, needs, policy, quality, review
+from . import challenge, core, needs, policy, quality, review
 
 
 GUIDANCE = [
@@ -65,9 +65,10 @@ def build(crate: Path, base: str | None = None, policies=(), rules_text: str = "
         notes.append("No specs/Allows.antt table.")
     elif not table["covers_whole_crate"]:
         notes.append("The table leaves unlisted paths unrestricted.")
+    functions = [fn for fn in core.read_functions(crate / "src") if "{" in fn.clauses]
     contracts = [{"function": fn.path, "file": Path(fn.file).relative_to(crate).as_posix(),
                   "line": fn.line, "header": fn.header}
-                 for fn in core.read_functions(crate / "src") if "{" in fn.clauses]
+                 for fn in functions]
     return {
         "format": "rattle-frost-brief/1", "crate": crate.name,
         "source_only": True, "approval_checked": False, "guidance": GUIDANCE,
@@ -78,6 +79,7 @@ def build(crate: Path, base: str | None = None, policies=(), rules_text: str = "
                    for e in table["entries"]],
         "notes": notes, "outside_table": manifest["outside_table"], "foreign": manifest["foreign"],
         "contracts": contracts,
+        "challenges": [challenge.analyze(fn, item["file"]) for fn, item in zip(functions, contracts)],
         "spec_files": sorted(p.relative_to(crate).as_posix() for p in (crate / "specs").rglob("*.antt")),
         "quality": [asdict(f) for f in findings],
         "policies": applied, "rules": [r.text for r in rules],
@@ -119,8 +121,9 @@ def render(data):
         lines.append(f"  {item['where']} {item['function']}: {item['reason']}")
     lines.append("\nContracts and specs to preserve (source data)")
     lines.extend(f"  {name}" for name in data["spec_files"])
-    for item in data["contracts"]:
+    for item, finding in zip(data["contracts"], data["challenges"]):
         lines.append(f"  {item['file']}:{item['line']} {item['function']}: " + " ".join(item["header"].split()))
+        lines.append("    Challenge (advisory): " + challenge.summary(finding))
     if not data["contracts"] and not data["spec_files"]:
         lines.append("  None detected.")
     lines.append(f"\nPolicy ({len(data['rules'])} rules, {len(data['violations'])} violations)")
