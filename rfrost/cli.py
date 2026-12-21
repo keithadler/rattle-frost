@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import approvals, core, mcp, needs, policy, quality, report, review, seccomp
+from . import approvals, brief, core, mcp, needs, policy, quality, report, review, seccomp
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED_TO_BUILD, EXIT_WIDER = 0, 1, 2, 3
 
@@ -126,6 +126,12 @@ def cmd_diff(args) -> int:
             for line in narrower:
                 print(f"  - {line}")
     return EXIT_WIDER if wider else EXIT_OK
+
+
+def cmd_brief(args) -> int:
+    data = brief.build(Path(args.crate), args.base, args.policy)
+    print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else brief.render(data))
+    return EXIT_OK
 
 
 def cmd_quality(args) -> int:
@@ -380,6 +386,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = add("diff", cmd_diff, "compare two versions by what they may do (folders, JSON, or REV:PATH)")
     s.add_argument("old")
     s.add_argument("new")
+    s.add_argument("--json", action="store_true")
+    s = add("brief", cmd_brief, "summarize contracts, effects and review decisions for an agent")
+    s.add_argument("crate")
+    s.add_argument("--base", help="compare the working crate with this Git revision")
+    s.add_argument("-p", "--policy", action="append", default=[], metavar="FILE")
     s.add_argument("--json", action="store_true")
     s = add("quality", cmd_quality, "flag hollow contracts and missing result constraints in source")
     s.add_argument("crate")

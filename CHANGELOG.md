@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 (20 December 2026)
+
+Run `rattle-frost brief path/to/crate` before editing. Afterward, add
+`--base origin/main --json` to see how the working tree differs from the
+base. Briefs are advisory. Run proofs and verify approvals separately.
+
+- Added `brief CRATE` with plain text and JSON output. See effects, inline
+  contracts, spec files, trust assumptions, policy and quality findings.
+  Pass `--base REV` to see changes against one Git commit.
+- Added read-only MCP tools `brief` and `compare_contracts`. Both tools and
+  `quality` return structured data alongside text. All nine tools advertise
+  read-only access and validate arguments.
+
 ## 0.5.0 (20 December 2026)
 
 Run `rattle-frost review --base origin/main --head HEAD --compare-contracts`

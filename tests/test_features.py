@@ -26,6 +26,42 @@ def run(*argv):
     return code, out.getvalue() + err.getvalue()
 
 
+class Brief(unittest.TestCase):
+    def test_current_source_is_not_an_approval(self):
+        code, out = run("brief", FIX / "greeter_v1", "--json")
+        self.assertEqual(code, 0, out)
+        data = json.loads(out)
+        self.assertIsNone(data["comparison"])
+        self.assertFalse(data["approval_checked"])
+        self.assertEqual(data["format"], "rattle-frost-brief/1")
+        self.assertEqual(data["contracts"][0]["function"], "math::double")
+        self.assertIn("result ≡ n * 2", data["contracts"][0]["header"])
+        self.assertEqual(data["spec_files"], ["specs/Allows.antt"])
+        self.assertEqual(data["limits"][1]["path"], "greeting")
+        self.assertIn("socket", str(data["limits"][1]["effects"]))
+
+    def test_effects_and_trust_boundaries(self):
+        self.assertIn("standard error", run("brief", FIX / "stderr_only")[1])
+        code, out = run("brief", FIX / "foreign")
+        self.assertEqual(code, 0)
+        for term in ("crc32", "axiom", "RF101", "No baseline", "approval unchecked"):
+            self.assertIn(term, out)
+
+    def test_missing_crate(self):
+        self.assertEqual(run("brief", FIX / "missing", "--json")[0], 1)
+
+    def test_policy_without_repair(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "rules.policy"
+            p.write_text('forbid opening files in "greeting"')
+            code, out = run("brief", FIX / "greeter_v2", "-p", p, "--json")
+            self.assertEqual(code, 0, out)
+            data = json.loads(out)
+            self.assertIn(p.read_text(), data["rules"])
+            self.assertTrue(data["violations"])
+            self.assertNotIn("repair", data["violations"][0])
+
+
 class ContractComparison(unittest.TestCase):
     def compare(self, before, after, signature="(n: u8) -> u8"):
         def parse(clauses):
@@ -324,6 +360,36 @@ class Git(unittest.TestCase):
         self.assertEqual(loc["region"]["startLine"], 7)
         self.assertIn("➕", md.read_text())
 
+    def test_brief_scopes_and_pins_baseline(self):
+        src = Path("apps/greeter/src/main.rt")
+        src.write_text(src.read_text().replace("result ≡ n * 2", "true"))
+        code, out = run("brief", "apps/greeter", "--base", "HEAD~1", "--json")
+        self.assertEqual(code, 0, out)
+        changes = json.loads(out)["comparison"]
+        self.assertIn("openat", str(changes["wider"]))
+        self.assertEqual(changes["commit"], subprocess.check_output(
+            ["git", "rev-parse", "HEAD~1"], text=True).strip())
+        self.assertIn("newly allowed result: n=0, result=1", str(changes["contract_edits"]))
+        code, out = run("brief", "apps/quiet", "--base", "HEAD~1", "--json")
+        self.assertEqual(code, 0, out)
+        other = json.loads(out)["comparison"]
+        self.assertEqual(other["wider"], [])
+        self.assertEqual(other["contract_edits"], [])
+
+    def test_brief_bad_base(self):
+        for base in ("", "unknown-branch", "--help"):
+            self.assertEqual(run("brief", "apps/greeter", "--base=" + base)[0], 1)
+
+    def test_mcp_compare_contracts(self):
+        msg = {"id": 1, "method": "tools/call", "params": {"name": "compare_contracts",
+               "arguments": {"crate": "apps/greeter", "base": "HEAD~1"}}}
+        output = io.StringIO()
+        mcp.serve(io.StringIO(json.dumps(msg)), output)
+        result = json.loads(output.getvalue())["result"]
+        self.assertIn("external specification", result["content"][0]["text"])
+        self.assertEqual(result["structuredContent"]["contract_edits"][0]["file"],
+                         "apps/greeter/specs/Allows.antt")
+
     def test_compare_contracts_is_advisory(self):
         src = Path("apps/greeter/src/main.rt")
         src.write_text(src.read_text().replace("result ≡ n * 2", "true"))
@@ -546,9 +612,29 @@ class Mcp(unittest.TestCase):
                             {"jsonrpc": "2.0", "method": "notifications/initialized"},
                             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(len(replies), 2)
+        self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in replies[1]["result"]["tools"]))
         names = {t["name"] for t in replies[1]["result"]["tools"]}
-        self.assertEqual(names, {"explain", "diff", "why", "resources", "policy", "quality", "seccomp"})
+        self.assertEqual(names, {"brief", "compare_contracts", "explain", "diff", "why",
+                                 "resources", "policy", "quality", "seccomp"})
         self.assertFalse(names & {"approve", "sign", "check"})
+
+    def test_structured_output_matches_cli(self):
+        for tool in ("brief", "quality"):
+            args = {"crate": str(FIX / "foreign")}
+            reply = self.talk({"id": 1, "method": "tools/call",
+                               "params": {"name": tool, "arguments": args}})[0]["result"]
+            self.assertIn("crc32", reply["content"][0]["text"])
+            self.assertEqual(reply["structuredContent"], json.loads(run(tool, args["crate"], "--json")[1]))
+
+    def test_bad_arguments_and_recovery(self):
+        def request(i, args):
+            return {"id": i, "method": "tools/call", "params": {"name": "brief", "arguments": args}}
+        replies = self.talk(request(1, {}), request(2, {"crate": 2}), request(3, {"crate": "missing"}),
+                            request(4, {"crate": str(FIX / "greeter_v2"),
+                                        "rules": 'forbid opening files in "greeting"'}))
+        self.assertEqual([r["error"]["code"] for r in replies[:2]], [-32602, -32602])
+        self.assertTrue(replies[2]["result"]["isError"])
+        self.assertTrue(replies[3]["result"]["structuredContent"]["violations"])
 
     def test_tool_call(self):
         r = self.talk({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
