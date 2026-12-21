@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -535,6 +536,165 @@ class Git(unittest.TestCase):
         code, out = run("review", "--base", "HEAD", "--head", "HEAD")
         self.assertEqual(code, 0)
         self.assertIn("no Rattle crate changed", out)
+
+
+@unittest.skipUnless(shutil.which("ssh-keygen"), "needs ssh-keygen")
+class History(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.log = self.root / "history.jsonl"
+        self.trust = self.root / "allowed_signers"
+        self.crate = self.root / "greeter"
+        shutil.copytree(FIX / "greeter_v1", self.crate)
+        self.src = self.crate / "src/main.rt"
+        self.key = self.make_key("alice")
+
+    def make_key(self, name):
+        key = self.root / name
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+        with self.trust.open("a") as file:
+            file.write(f'{name} namespaces="rattle-frost-approval" {key.with_suffix(".pub").read_text()}')
+        return key
+
+    def approve(self, *args, key=None, signer="alice"):
+        return run("approve", self.crate, "--history", self.log, "--allowed-signers", self.trust,
+                   "--sign-with", key or self.key, "--by", signer, *args)
+
+    def append(self, *args, **kwargs):
+        code, out = self.approve(*args, **kwargs)
+        self.assertEqual(code, 0, out)
+        return out.strip().split()[-1]
+
+    def read(self, *args):
+        return run("history", self.log, "--allowed-signers", self.trust, *args)
+
+    def check(self, *args):
+        return run("check", self.crate, "--history", self.log, "--allowed-signers", self.trust, *args)
+
+    def test_signed_timeline_and_pin(self):
+        first = self.append("--label", "v1.0.0")
+        self.assertIn("#1 v1.0.0", self.read()[1])
+        self.assertIn("Unpinned", self.read()[1])
+        self.assertEqual(self.check("--expect-head", first)[0], 0)
+        self.src.write_text(self.src.read_text().replace("n < 128", "n < 64"))
+        shutil.copy(FIX / "greeter_v2/specs/Allows.antt", self.crate / "specs/Allows.antt")
+        second = self.append("--expect-head", first, key=self.make_key("bob"), signer="bob")
+        code, out = self.read("--json", "--expect-head", second)
+        self.assertEqual(code, 0, out)
+        data = json.loads(out)
+        self.assertTrue(data["pinned"])
+        self.assertEqual(data["entries"][0]["label"], "v1.0.0")
+        self.assertEqual(data["head"], second)
+        last = data["entries"][1]
+        self.assertEqual(last["previous"], first)
+        self.assertEqual(last["signer"], "bob")
+        self.assertIn("openat", str(last["wider"]))
+        self.assertIn("changed src/main.rt::math::double", last["contracts"])
+        self.assertIn("changed specs/Allows.antt", last["contracts"])
+        self.assertEqual(self.check("--signer", "alice")[0], 3)
+        self.assertEqual(self.check("--signer", "bob")[0], 0)
+
+    def test_body_change_and_contract_change(self):
+        self.append()
+        self.src.write_text(self.src.read_text().replace("{ n * 2 }", "{ n + n }"))
+        self.assertEqual(self.check()[0], 0)
+        self.src.write_text(self.src.read_text().replace("result ≡ n * 2", "true"))
+        code, out = self.check()
+        self.assertEqual(code, 3)
+        self.assertIn("math::double", out)
+
+    def test_wider_without_contract_change(self):
+        self.append()
+        self.src.write_text(self.src.read_text() + '\nextern "C" {\n    fn trusted();\n}\n')
+        code, out = self.check()
+        self.assertEqual(code, 3, out)
+        self.assertIn("new foreign", out)
+
+    def test_broken_links_and_rollback(self):
+        self.append()
+        self.append()
+        head = self.append()
+        a, b, c = self.log.read_bytes().splitlines(keepends=True)
+        for damaged in (b"", a+c, b+a+c, a+b+b, a+b+c[:20], b+c):
+            self.log.write_bytes(damaged)
+            self.assertEqual(self.read()[0], 3)
+            self.assertEqual(self.approve()[0], 3)
+            self.assertEqual(self.log.read_bytes(), damaged)
+        self.log.write_bytes(a+b)
+        self.assertEqual(self.read()[0], 0)
+        for command in (self.read, self.approve, self.check):
+            self.assertEqual(command("--expect-head", head)[0], 3)
+        self.assertEqual(self.log.read_bytes(), a+b)
+
+    def test_tampered_contract_index(self):
+        self.append()
+        record = json.loads(self.log.read_text())
+        record["history"]["contracts"] = {}
+        self.log.write_text(json.dumps(record) + "\n")
+        self.assertEqual(self.read()[0], 3)
+        self.assertEqual(self.check()[0], 3)
+
+    def test_untrusted_wrong_or_revoked_key(self):
+        self.assertEqual(self.approve(signer="mallory")[0], 3)
+        self.assertFalse(self.log.exists())
+        self.append()
+        self.trust.write_text("")
+        self.assertEqual(self.read()[0], 3)
+
+    def test_refuse_automated_unsigned_or_missing_pinned_history(self):
+        self.assertEqual(self.approve("--automated")[0], 3)
+        self.assertEqual(run("approve", self.crate, "--history", self.log, "--by", "alice")[0], 1)
+        self.assertEqual(self.approve("--expect-head", "0" * 64)[0], 3)
+        self.assertFalse(self.log.exists())
+
+    def test_single_approval_cannot_start_history(self):
+        code, out = run("approve", self.crate, "-o", self.log, "--by", "alice", "--sign-with", self.key)
+        self.assertEqual(code, 0, out)
+        self.log.write_bytes(json.dumps(json.loads(self.log.read_text())).encode() + b"\n")
+        self.assertEqual(self.read()[0], 3)
+
+    def test_contract_only_change_with_same_fingerprint(self):
+        self.append()
+        self.src.write_text(self.src.read_text().replace("n < 128", "n < 64"))
+        self.append()
+        before, after = json.loads(self.read("--json")[1])["entries"]
+        self.assertEqual(before["fingerprint"], after["fingerprint"])
+        self.assertEqual(after["contracts"], ["changed src/main.rt::math::double"])
+        self.assertFalse(after["wider"] or after["narrower"])
+
+    def test_failed_sync_preserves_history(self):
+        with patch("rfrost.history.os.fsync", side_effect=OSError("sync failed")):
+            self.assertEqual(self.approve()[0], 1)
+        self.assertFalse(self.log.exists())
+        head = self.append()
+        before = self.log.read_bytes()
+        with patch("rfrost.history.os.fsync", side_effect=OSError("sync failed")):
+            self.assertEqual(self.approve()[0], 1)
+        self.assertEqual(self.log.read_bytes(), before)
+        self.assertEqual(self.read("--expect-head", head)[0], 0)
+        self.append("--expect-head", head)
+        self.assertTrue(self.log.read_bytes().startswith(before))
+
+    def test_incomplete_final_line(self):
+        self.append()
+        self.log.write_bytes(self.log.read_bytes().rstrip(b"\n"))
+        self.assertEqual(self.read()[0], 3)
+        self.assertEqual(self.approve()[0], 3)
+
+    def test_wrong_crate_and_lock(self):
+        self.append()
+        before = self.log.read_bytes()
+        lock = self.log.with_name(self.log.name + ".lock")
+        lock.touch()
+        self.assertEqual(self.approve()[0], 3)
+        self.assertTrue(lock.exists())
+        lock.unlink()
+        self.crate = FIX / "stderr_only"
+        self.assertEqual(self.approve()[0], 3)
+        self.assertEqual(self.check()[0], 3)
+        self.assertEqual(self.log.read_bytes(), before)
 
 
 @unittest.skipUnless(shutil.which("ssh-keygen"), "needs ssh-keygen")

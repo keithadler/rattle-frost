@@ -30,10 +30,11 @@ something a person can review and a machine can enforce:
 | **`policy`** | Business rules (`forbid the network in "parser"`) that explain themselves when they fire, plus site policy no project can loosen. |
 | **`why`** | For each allowed call, the line of source that seems to need it, and the calls nothing seems to need. |
 | **`approve`**, **`check`** | Binds a person's approval to what the crate may do, signed with any SSH key. A version that may do more is refused. |
+| **[`history`](#signed-trust-history)** | Verify signed approvals and trace changes in permissions and contracts across releases. |
 | **`seccomp`** | Turns `main`'s proved limit into a kernel filter that also fixes argument values where Rattle does. |
 | **`report`** | A single-file HTML audit page. |
 | **[`brief`](#for-agents)** | Give an agent the current contracts, permissions, policy and review concerns before it edits a crate. |
-| **`mcp`** | All the read-only tools over the Model Context Protocol, for agents. |
+| **`mcp`** | Nine read-only review tools over the Model Context Protocol, for agents. |
 
 Pure Python 3.10+, standard library only. It reads source and never runs
 Rattle.
@@ -109,6 +110,7 @@ asks why a service is allowed to open sockets.
   - [Compare contracts](#compare-contracts)
   - [Freeze the spec during a rewrite](#freeze-the-spec-during-a-rewrite)
 - [Approvals](#approvals)
+- [Signed trust history](#signed-trust-history)
 - [Kernel filters](#kernel-filters)
 - [For agents](#for-agents)
 - [What is proved and what isn't](#what-is-proved-and-what-isnt)
@@ -120,7 +122,7 @@ asks why a service is allowed to open sockets.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.6.0
+pip install git+https://github.com/keithadler/rattle-frost@v0.7.0
 ```
 
 Or run it from a checkout, with no install:
@@ -445,7 +447,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.6.0
+  - uses: keithadler/rattle-frost@v0.7.0
     with:
       compare-contracts: "true"  # Show examples of changed behavior allowed by the contract
       check-quality: "true"  # Fail on new contract errors
@@ -489,6 +491,68 @@ rattle-frost check crates/server --approval server.approval.json \
   approve is one that approves its own escalation.
 
 `report --approval FILE` puts the comparison at the top of the HTML report.
+
+## Signed trust history
+
+Use `history` to keep a signed timeline for each
+crate. Use it to answer questions like “Who approved file access?” or
+“Did the postcondition change even though the permissions stayed the same?”
+
+### Record a release
+
+Use a trusted OpenSSH allowed-signers file outside the change under review. Each line names a principal and a public key.
+For example, replace the placeholder with the full public key:
+
+```text
+keith@example.com namespaces="rattle-frost-approval" ssh-ed25519 AAAA...
+```
+
+Review the working crate first. Then create its first entry:
+
+```bash
+rattle-frost approve crates/server --history server.jsonl \
+  --by keith@example.com --label v1.0.0 \
+  --sign-with ~/.ssh/id_ed25519 --allowed-signers /trusted/allowed_signers
+```
+
+Save the printed **history head** outside the repository, for example in
+a protected CI variable named `SERVER_HISTORY_HEAD`. This is the SHA-256
+digest of the latest signed record. For later approvals, repeat the command
+with a new label and `--expect-head "$SERVER_HISTORY_HEAD"`. After review,
+update the protected value to the new head.
+
+### Verify and enforce
+
+```bash
+rattle-frost history server.jsonl --allowed-signers /trusted/allowed_signers \
+  --expect-head "$SERVER_HISTORY_HEAD"
+
+rattle-frost check crates/server --history server.jsonl \
+  --allowed-signers /trusted/allowed_signers --expect-head "$SERVER_HISTORY_HEAD"
+```
+
+- `history` verifies every signature and link before printing the timeline.
+  Add `--json` for entry IDs, signers, labels, capability changes and
+  contract edits. Each entry's `--by` must be an authorized SSH principal.
+  Verification uses the current trust file for every entry, so removing a
+  key can invalidate earlier approvals.
+- `check --history` also rejects widened permissions and changes to recognized
+  inline headers or any `specs/**/*.antt` file since the latest approval.
+  Body-only edits can pass. Add `--signer` to require a specific most recent
+  signer. Existing `check --approval` keeps its capability-only behavior.
+- **Pin the head to detect rollback.** Removing the newest records leaves
+  a valid shorter chain. Without an independent pin, verification cannot
+  detect that loss or substitution of another valid history. A crate name
+  alone is not a unique project identity. Keep separate logs and pins.
+- Approvals describe the working tree. The Git HEAD, timestamp and optional
+  label are context. Frost does not verify that a tag points to that tree
+  or that a build passed. Run proofs and policy checks separately.
+
+The file holds one signed JSON approval per line, including the manifest,
+local paths and contract digests. Review it before sharing. Keep the log
+out of the crate's source and spec directories. Frost stages and syncs the updated file before replacing the original.
+A lock prevents concurrent frost writers. If interrupted, verify the log and confirm no writer is
+active before removing a stale `.lock` file.
 
 ## Kernel filters
 
@@ -657,8 +721,8 @@ source reader can reliably detect and what needs support from Rattle.
 | [**v0.4.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.4.0) · Released | Contract quality and hollow proof detection | Flag simple cases such as `ensures { ⊤ }` and `requires { ⊥ }`. Warn about Boolean and integer returns with no visible result constraint. |
 | [**v0.5.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.5.0) · Released | Semantic contract diffs | Show newly allowed or excluded inputs and results for supported Boolean and 8-bit integer contracts. Mark unsupported comparisons as unknown. |
 | [**v0.6.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.6.0) · Released | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
-| **v0.7.0** · Planned | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
-| **v0.8.0** | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
+| [**v0.7.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.7.0) · Released | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
+| **v0.8.0** · Planned | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
 | **v1.0.0** | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
 
 ## Development

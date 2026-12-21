@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import approvals, brief, core, mcp, needs, policy, quality, report, review, seccomp
+from . import approvals, brief, core, history, mcp, needs, policy, quality, report, review, seccomp
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED_TO_BUILD, EXIT_WIDER = 0, 1, 2, 3
 
@@ -269,10 +269,27 @@ def _empty_like(m: dict) -> dict:
             "outside_table": [], "foreign": []}
 
 
+def cmd_history(args) -> int:
+    records = history.read(Path(args.file), args.allowed_signers, args.expect_head)
+    data = history.summary(records, args.expect_head is not None)
+    print(json.dumps(data, indent=2) if args.json else history.render(data))
+    return EXIT_OK
+
+
 def cmd_approve(args) -> int:
     if automated(args):
         print("refused: an unattended run can't approve its own capabilities.", file=sys.stderr)
         return EXIT_WIDER
+    if args.history:
+        if not args.sign_with or not args.allowed_signers:
+            raise ValueError("--history needs --sign-with and --allowed-signers")
+        record = history.append(Path(args.history), Path(args.crate), args.by, args.sign_with,
+                                args.allowed_signers, args.expect_head, args.label)
+        print(f"approved {record['crate']} by {args.by}, entry #{record['history']['sequence']}")
+        print(f"History head: {history.digest(record)}")
+        return EXIT_OK
+    if args.allowed_signers or args.expect_head is not None or args.label is not None:
+        raise ValueError("--allowed-signers, --expect-head and --label apply only to --history")
     m = core.build_manifest(Path(args.crate))
     record = approvals.make(m, args.by)
     if args.sign_with:
@@ -290,16 +307,31 @@ def cmd_approve(args) -> int:
 
 
 def cmd_check(args) -> int:
-    record = approvals.read(args.approval)
-    if args.allowed_signers or args.signer:
-        if not (args.allowed_signers and args.signer):
-            print("error: --allowed-signers and --signer go together", file=sys.stderr)
-            return EXIT_ERROR
-        try:
-            approvals.verify(record, args.allowed_signers, args.signer)
-        except approvals.SignatureError as err:
-            print(f"REFUSED: {err}")
+    if args.history:
+        if not args.allowed_signers:
+            raise ValueError("--history needs --allowed-signers")
+        record = history.read(Path(args.history), args.allowed_signers, args.expect_head)[-1]
+        crate = Path(args.crate).resolve()
+        if record["crate"] != crate.name:
+            raise history.Refused("history belongs to a different crate")
+        if args.signer and record["approved_by"] != args.signer:
+            raise history.Refused("latest signer does not match --signer")
+        if args.expect_head is None:
+            print("Unpinned history: a missing tail cannot be detected.", file=sys.stderr)
+        edits = history.contract_changes(record["history"]["contracts"], history.contract_index(crate))
+        if edits:
+            print("REFUSED: contracts differ from the latest signed entry")
+            for edit in edits:
+                print(f"  {edit}")
             return EXIT_WIDER
+    else:
+        if args.expect_head is not None:
+            raise ValueError("--expect-head requires --history")
+        record = approvals.read(args.approval)
+        if args.allowed_signers or args.signer:
+            if not (args.allowed_signers and args.signer):
+                raise ValueError("--allowed-signers and --signer go together")
+            approvals.verify(record, args.allowed_signers, args.signer)
     now = core.build_manifest(Path(args.crate))
     rows = core.load_rows(Path(args.crate))
     ch = review.changes(record["manifest"], now, rows)
@@ -311,7 +343,7 @@ def cmd_check(args) -> int:
             print(f"  + {line}")
         print("A person has to approve again. This is never repaired automatically.")
         return EXIT_WIDER
-    signed = ", signature verified" if args.signer else ""
+    signed = ", signature verified" if args.signer or args.history else ""
     print(f"ok: within the approval by {record['approved_by']} ({record['fingerprint']}{signed})")
     for c in ch:
         for line in review.describe_change(c, rows, False):
@@ -410,17 +442,30 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--freeze-specs", action="store_true",
                    help="fail on changes to specs/**/*.antt or inline function contracts")
     s.add_argument("--allow-wider", action="store_true", help="report widening without failing")
+    s = add("history", cmd_history, "verify and display a signed approval history")
+    s.add_argument("file")
+    s.add_argument("--allowed-signers", required=True, metavar="FILE")
+    s.add_argument("--expect-head", metavar="SHA256", help="trusted history head to detect rollback")
+    s.add_argument("--json", action="store_true")
     s = add("approve", cmd_approve, "record what a crate may do today")
     s.add_argument("crate")
-    s.add_argument("-o", "--output", required=True)
-    s.add_argument("--by", required=True, help="who approves")
+    output = s.add_mutually_exclusive_group(required=True)
+    output.add_argument("-o", "--output")
+    output.add_argument("--history", metavar="FILE", help="append a signed approval to this history")
+    s.add_argument("--label", help="signed history label, such as a release version")
+    s.add_argument("--by", required=True, help="approver (SSH principal for history)")
     s.add_argument("--sign-with", metavar="KEY", help="an SSH private key to sign the approval with")
+    s.add_argument("--allowed-signers", metavar="FILE", help="trusted signers for history")
+    s.add_argument("--expect-head", metavar="SHA256", help="require this head before appending")
     s.add_argument("--automated", action="store_true")
-    s = add("check", cmd_check, "refuse a crate that now may do more than approved")
+    s = add("check", cmd_check, "check capabilities against an approval, or capabilities and contracts against history")
     s.add_argument("crate")
-    s.add_argument("--approval", required=True)
+    source = s.add_mutually_exclusive_group(required=True)
+    source.add_argument("--approval")
+    source.add_argument("--history", metavar="FILE", help="verify the chain and use its latest entry")
+    s.add_argument("--expect-head", metavar="SHA256", help="required history head")
     s.add_argument("--allowed-signers", metavar="FILE", help="ssh allowed_signers file of trusted approvers")
-    s.add_argument("--signer", help="the identity that must have signed")
+    s.add_argument("--signer", help="the identity that must have signed the latest approval")
     s = add("seccomp", cmd_seccomp, "a seccomp filter from main's proved limit")
     s.add_argument("crate")
     s.add_argument("--log", action="store_true", help="log instead of refusing (for a first run)")
@@ -439,6 +484,9 @@ def main(argv=None) -> int:
     args = build_parser().parse_args([str(a) for a in argv] if argv is not None else None)
     try:
         return args.fn(args)
-    except (RuntimeError, ValueError, FileNotFoundError) as err:
+    except (history.Refused, approvals.SignatureError) as err:
+        print(f"REFUSED: {err}", file=sys.stderr)
+        return EXIT_WIDER
+    except (RuntimeError, ValueError, OSError) as err:
         print(f"error: {err}", file=sys.stderr)
         return EXIT_ERROR

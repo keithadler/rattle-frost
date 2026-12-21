@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 (20 December 2026)
+
+- Added `approve --history FILE` to append SSH-signed approvals with release
+  labels, contract digests and a link to the previous signed record.
+- Added `history FILE` and `history FILE --json` to verify the timeline and
+  show permission changes, contract edits and approvers. Pin the latest
+  digest with `--expect-head` to detect rollback.
+- Added `check --history FILE` to enforce the latest signed permissions and
+  contracts. Standalone approval files keep their existing behavior.
+- History updates use a writer lock and atomic replacement to preserve the
+  previous file if writing or syncing the new entry fails.
+
 ## 0.6.0 (20 December 2026)
 
 Run `rattle-frost brief path/to/crate` before editing. Afterward, add
