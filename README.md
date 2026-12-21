@@ -24,6 +24,7 @@ something a person can review and a machine can enforce:
 | **`explain`** | A manifest in plain English: what `main` may do (proved), what each module may do, and what no limit covers. |
 | **`diff`** | Compares two versions by capability, not text. Works on folders, saved manifests, or any git revision (`main:crates/server`). |
 | **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
+| **[`review --freeze-specs`](#freeze-the-spec-during-a-rewrite)** | Flag changes to inline contracts and AnTT spec files even when permissions stay the same. |
 | **`policy`** | Business rules (`forbid the network in "parser"`) that explain themselves when they fire, plus site policy no project can loosen. |
 | **`why`** | For each allowed call, the line of source that seems to need it, and the calls nothing seems to need. |
 | **`approve`**, **`check`** | Binds a person's approval to what the crate may do, signed with any SSH key. A version that may do more is refused. |
@@ -72,6 +73,11 @@ is signed, `approve` refuses to run unattended, and the MCP server has no
 tool that writes. That moves AI coding from "check every line" to "approve
 the bounds once, then check only when they grow."
 
+**It catches weakened contracts.** A rewrite can keep every syscall limit
+and still drop the promise that a function returns the right answer.
+[Freeze the spec](#freeze-the-spec-during-a-rewrite) to make that change
+visible in CI while letting agents rewrite function bodies.
+
 **It turns policy into something CI enforces.** Rules like "the parser never
 touches the network" or "nothing here deletes files" usually live in a
 reviewer's head. Here they're a text file, checked against proved limits on
@@ -96,6 +102,7 @@ asks why a service is allowed to open sockets.
 - [A tour](#a-tour)
 - [Policy](#policy)
 - [In CI](#in-ci)
+  - [Freeze the spec during a rewrite](#freeze-the-spec-during-a-rewrite)
 - [Approvals](#approvals)
 - [Kernel filters](#kernel-filters)
 - [For agents](#for-agents)
@@ -107,7 +114,7 @@ asks why a service is allowed to open sockets.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.2.1
+pip install git+https://github.com/keithadler/rattle-frost@v0.3.0
 ```
 
 Or run it from a checkout, with no install:
@@ -304,6 +311,34 @@ rattle-frost review --base origin/main -p server.policy \
 It exits 3 if any crate may do more than before, or if a proved policy rule
 fails. `--allow-wider` reports the widening without failing.
 
+### Freeze the spec during a rewrite
+
+An agent can replace `ensures { result ≡ n * 2 }` with `ensures { true }`
+without adding a single syscall. To flag that change, choose a reviewed
+commit as the baseline and run:
+
+```bash
+rattle-frost review --base origin/main --head HEAD --freeze-specs
+```
+
+A body change from `n * 2` to `n + n` passes this check. Adding, removing,
+moving or editing a contract fails it (exit 3, SARIF `RF004`), even with
+`--allow-wider`. Use `--crate apps/greeter` to limit the scope. Omit
+`--head` to include working tree edits and non-ignored untracked specs.
+
+- Under `specs/`, any Git change to an `.antt` file counts, including comments.
+- Under `src/`, frost compares the headers of `.rt` functions with inline
+  clauses recognized by its source reader. Headers include attributes,
+  signatures and clauses. Comments are stripped, but formatting can still
+  trigger review. Helpers without clauses can change freely within policy.
+
+This is a source check. It can miss syntax the reader doesn't recognize
+and changes to definitions outside those files. Run Rattle's proofs and
+any equivalence tests against the original implementation separately.
+Keep the baseline and the workflow that enforces it under trusted review.
+
+### GitHub Action
+
 As a GitHub Action, it puts each widened capability on the line of
 `Allows.antt` that widened it, in the pull request's diff:
 
@@ -316,15 +351,20 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.2.1
+  - uses: keithadler/rattle-frost@v0.3.0
     with:
+      freeze-specs: "true"  # Optional, off by default
       policy: |
         policies/service.policy
 ```
 
-Inputs: `base` (defaults to the pull request's base), `policy`,
-`allow-wider`, `sarif`, `upload-sarif`. The Markdown summary goes to the job
-summary. A full workflow is in
+The Action compares against the pull request’s base commit by default.
+Set `base` to a reviewed commit to keep the same baseline across pull
+requests. The `allow-wider` input only relaxes capability checks.
+Use `sarif` to choose the report path or `upload-sarif: "false"` to skip
+code scanning. The Markdown summary appears in the job summary.
+
+See the complete workflow in
 [`examples/github-workflow.yml`](examples/github-workflow.yml).
 
 ## Approvals
@@ -483,8 +523,9 @@ generated filters on the running kernel and probes them:
 tests/kernel/check.sh
 ```
 
-Exit status is the same everywhere: `0` fine, `3` wider than approved or a
-policy refused it, `2` refused to produce output, `1` an error.
+Exit status `0` means success. Status `3` indicates wider capabilities,
+a policy violation or a frozen spec change. Status `2` means frost refused
+to produce output, and `1` indicates an error.
 
 ## License
 

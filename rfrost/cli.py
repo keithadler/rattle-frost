@@ -22,7 +22,7 @@ Rattle proves what a program does. rattle-frost says what it may do in plain
 words, compares versions by capability, checks policy, binds approvals, and
 turns the proof into a seccomp filter. It reads source and never runs Rattle.
 
-Exit status: 0 fine, 3 wider than approved or a policy refused it,
+Exit status: 0 fine, 3 wider, policy violation or frozen spec changed,
 2 refused to produce output, 1 an error."""
 
 
@@ -134,6 +134,14 @@ def cmd_review(args) -> int:
     sarif_results, md, any_wider, any_finding = [], [], False, False
     md.append(f"## rattle-frost review\n\n`{args.base}` → `{args.head or 'working tree'}`, "
               f"{len(crates)} crate{'s' * (len(crates) != 1)}\n")
+    frozen = list(review.frozen_changes(top, args.base, args.head, args.crate)) if args.freeze_specs else []
+    if frozen:
+        md.append("### Frozen specifications changed\n")
+        for name, line, message in frozen:
+            print(f"  frozen: {name}: {message}")
+            md.append(f"- `{name}`: {message}")
+            sarif_results.append(review.sarif_result("RF004", message, name, line))
+        md.append("")
     for rel in crates:
         head_path = top / rel
         try:
@@ -193,7 +201,7 @@ def cmd_review(args) -> int:
                                                              f"{f.rule.text}: {f.message}", uri, line))
         finally:
             review.close_snapshots()
-    if not crates:
+    if not crates and not frozen:
         print("no Rattle crate changed")
         md.append("No Rattle crate changed.\n")
     if args.sarif:
@@ -202,11 +210,13 @@ def cmd_review(args) -> int:
     if args.markdown:
         Path(args.markdown).write_text("\n".join(md) + "\n")
         print(f"wrote {args.markdown}", file=sys.stderr)
-    return EXIT_WIDER if (any_wider and not args.allow_wider) or any_finding else EXIT_OK
+    return EXIT_WIDER if (any_wider and not args.allow_wider) or any_finding or frozen else EXIT_OK
 
 
 def _exists_at(top: Path, rev: str, rel: str) -> bool:
     try:
+        if rel == ".":
+            return bool(review.git(top, "rev-parse", "--verify", f"{rev}^{{commit}}").strip())
         return bool(review.git(top, "ls-tree", "-d", rev, "--", rel).strip())
     except RuntimeError:
         return False
@@ -343,6 +353,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-p", "--policy", action="append", default=[], metavar="FILE")
     s.add_argument("--sarif", metavar="FILE")
     s.add_argument("--markdown", metavar="FILE")
+    s.add_argument("--freeze-specs", action="store_true",
+                   help="fail on changes to specs/**/*.antt or inline function contracts")
     s.add_argument("--allow-wider", action="store_true", help="report widening without failing")
     s = add("approve", cmd_approve, "record what a crate may do today")
     s.add_argument("crate")

@@ -216,6 +216,74 @@ class Git(unittest.TestCase):
         self.assertEqual(loc["region"]["startLine"], 7)
         self.assertIn("➕", md.read_text())
 
+    def test_freeze_root_crate(self):
+        shutil.copytree(FIX / "stderr_only" / "src", self.repo / "src")
+        git(self.repo, "add", "src")
+        git(self.repo, "commit", "-qm", "root crate")
+        src = Path("src/main.rt")
+        src.write_text(src.read_text().replace("    0", "    1"))
+        code, out = run("review", "--base", "HEAD", "--freeze-specs")
+        self.assertEqual(code, 0, out)
+        self.assertIn("same capabilities", out)
+        src.write_text(src.read_text().replace('"write" 2', '"write" 1'))
+        code, out = run("review", "--base", "HEAD", "--freeze-specs", "--allow-wider")
+        self.assertEqual(code, 3, out)
+        self.assertIn("contract changed for main", out)
+
+    def test_freeze_inline_contract(self):
+        src = Path("apps/greeter/src/main.rt")
+        src.write_text(src.read_text().replace("result ≡ n * 2", "true"))
+        self.assertEqual(run("review", "--base", "HEAD")[0], 0)
+        code, out = run("review", "--base", "HEAD", "--freeze-specs",
+                        "--markdown", "review.md", "--sarif", "review.sarif")
+        self.assertEqual(code, 3, out)
+        self.assertIn("contract changed for math::double", out)
+        self.assertIn("math::double", Path("review.md").read_text())
+        result = json.loads(Path("review.sarif").read_text())["runs"][0]["results"][0]
+        self.assertEqual(result["ruleId"], "RF004")
+        loc = result["locations"][0]["physicalLocation"]
+        self.assertEqual(loc["artifactLocation"]["uri"], str(src))
+        self.assertEqual(loc["region"]["startLine"], 7)
+
+    def test_freeze_implementation_only(self):
+        src = Path("apps/greeter/src/main.rt")
+        src.write_text("\n" + src.read_text().replace("{ n * 2 }", "{ n + n }")
+                       + "\nfn helper() -> u8 { 0 }\n")
+        code, out = run("review", "--base", "HEAD", "--freeze-specs")
+        self.assertEqual(code, 0, out)
+
+    def test_freeze_commits_and_scope(self):
+        args = ("review", "--base", "HEAD~1", "--head", "HEAD", "--freeze-specs", "--allow-wider")
+        code, out = run(*args)
+        self.assertEqual(code, 3, out)
+        self.assertIn("apps/greeter/specs/Allows.antt: spec file changed", out)
+        self.assertEqual(run(*args, "--crate", "apps/quiet")[0], 0)
+
+    def test_freeze_removed_contract_at_head(self):
+        src = Path("apps/greeter/src/main.rt")
+        original = src.read_text()
+        src.write_text(original.replace("requires { n < 128 }", "")
+                       .replace("ensures { result ≡ n * 2 }", ""))
+        git(self.repo, "commit", "-qam", "drop clauses")
+        src.write_text(original)
+        code, out = run("review", "--base", "HEAD~1", "--head", "HEAD", "--freeze-specs")
+        self.assertEqual(code, 3, out)
+        self.assertIn("contract removed for math::double", out)
+
+    def test_freeze_untracked_and_deleted_specs(self):
+        spec = Path("apps/greeter/specs/Model.antt")
+        spec.write_text("model\n")
+        args = ("review", "--base", "HEAD", "--freeze-specs")
+        code, out = run(*args)
+        self.assertEqual(code, 3, out)
+        self.assertIn("Model.antt: spec file added", out)
+        git(self.repo, "add", str(spec))
+        git(self.repo, "commit", "-qm", "model")
+        spec.unlink()
+        code, out = run(*args)
+        self.assertEqual(code, 3, out)
+        self.assertIn("Model.antt: spec file removed", out)
+
     def test_review_allow_wider(self):
         self.assertEqual(run("review", "--base", "HEAD~1", "--head", "HEAD", "--allow-wider")[0], 0)
 

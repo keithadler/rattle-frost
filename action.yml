@@ -13,6 +13,9 @@ inputs:
   policy:
     description: Policy files, one per line.
     default: ""
+  freeze-specs:
+    description: Fail on changes to AnTT spec files or inline function contracts.
+    default: "false"
   allow-wider:
     description: Report widened capabilities without failing the check.
     default: "false"
@@ -35,6 +38,7 @@ runs:
       env:
         RF_BASE: ${{ inputs.base }}
         RF_POLICY: ${{ inputs.policy }}
+        RF_FREEZE_SPECS: ${{ inputs.freeze-specs }}
         RF_ALLOW_WIDER: ${{ inputs.allow-wider }}
         RF_SARIF: ${{ inputs.sarif }}
         RF_HOME: ${{ github.action_path }}
@@ -42,8 +46,9 @@ runs:
         args=(review --base "$RF_BASE" --head HEAD --sarif "$RF_SARIF" --markdown "$RUNNER_TEMP/rattle-frost.md")
         while IFS= read -r p; do [ -n "$p" ] && args+=(-p "$p"); done <<< "$RF_POLICY"
         [ "$RF_ALLOW_WIDER" = "true" ] && args+=(--allow-wider)
+        [ "$RF_FREEZE_SPECS" = "true" ] && args+=(--freeze-specs)
         set +e
-        PYTHONPATH="$RF_HOME" python -m rfrost "${args[@]}"
+        PYTHONPATH="$RF_HOME" python -P -m rfrost "${args[@]}"
         status=$?
         set -e
         cat "$RUNNER_TEMP/rattle-frost.md" >> "$GITHUB_STEP_SUMMARY" || true

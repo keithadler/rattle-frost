@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (20 December 2026)
+
+- Run `rattle-frost review --base origin/main --head HEAD --freeze-specs` to
+  flag changes to inline function contracts and AnTT files under `specs/`.
+  A weaker postcondition now fails this check even when syscall limits stay
+  the same. The check is opt-in and compares source. Run proofs separately.
+- Set `freeze-specs: "true"` in the GitHub Action to enable the same check.
+  Changes appear in the Markdown summary and SARIF as `RF004`. They exit
+  with status 3 even when `--allow-wider` is set.
+- Fixed review of crates at the repository root and configured the Action
+  to load frost from the Action directory ahead of the checkout.
+
 ## 0.2.1 (19 December 2026)
 
 - CI now loads the generated seccomp filters on a real Linux kernel and probes them with a

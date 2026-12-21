@@ -170,6 +170,49 @@ def crate_of(path: Path, top: Path) -> Path | None:
     return None
 
 
+def _contracts(name: str, text: str) -> dict[str, list[tuple[str, int]]]:
+    contracts = {}
+    path = Path(name)
+    src = next(parent for parent in path.parents if parent.name == "src")
+    for fn in core.parse_functions(src, path, text):
+        if "{" in fn.clauses:
+            contracts.setdefault(fn.path, []).append((fn.header, fn.line))
+    return contracts
+
+
+def frozen_changes(top: Path, base: str, head: str | None, crates: list[str] | None):
+    """Compare both sides of renames, even when a whole crate disappeared."""
+    roots = [Path(c) for c in crates or []]
+    paths = [] if Path(".") in roots else [f":(literal){root}" for root in roots]
+    args = ["diff", "--name-status", "-z", "--no-renames", base]
+    if head:
+        args.append(head)
+    fields = iter(git(top, *args, "--", *paths).split("\0")[:-1])
+    changed = {name: status for status, name in zip(fields, fields, strict=True)}
+    if not head:
+        extra = git(top, "ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
+        changed.update((name, "A") for name in extra.split("\0") if name)
+    for name, status in sorted(changed.items()):
+        path = Path(name)
+        action = {"A": "added", "D": "removed"}.get(status, "changed")
+        if path.suffix == ".antt" and "specs" in path.parts:
+            yield name, None, f"spec file {action}"
+        elif path.suffix == ".rt" and "src" in path.parts:
+            if status in ("T", "U") or (not head and (top / name).is_symlink()):
+                yield name, None, "cannot compare contracts after file type change or conflict"
+                continue
+            old = {} if status == "A" else _contracts(name, git(top, "show", f"{base}:{name}"))
+            new = {}
+            if status != "D":
+                text = git(top, "show", f"{head}:{name}") if head else (top / name).read_text()
+                new = _contracts(name, text)
+            for key in sorted(old.keys() | new.keys()):
+                before, after = old.get(key, []), new.get(key, [])
+                if [h for h, _ in before] != [h for h, _ in after]:
+                    kind = "removed" if not after else "added" if not before else "changed"
+                    yield name, after[0][1] if after else None, f"contract {kind} for {key}"
+
+
 def changed_crates(top: Path, base: str, head: str | None) -> list[str]:
     args = ["diff", "--name-only", base] + ([head] if head else [])
     names = [n for n in git(top, *args).splitlines() if n.endswith((".rt", ".antt", "BUILD.bazel"))]
@@ -200,6 +243,9 @@ RULES = [
      "defaultConfiguration": {"level": "error"}},
     {"id": "RF002", "name": "PolicyViolation",
      "shortDescription": {"text": "A policy rule doesn't hold"},
+     "defaultConfiguration": {"level": "error"}},
+    {"id": "RF004", "name": "FrozenSpecChanged",
+     "shortDescription": {"text": "A frozen specification changed"},
      "defaultConfiguration": {"level": "error"}},
     {"id": "RF003", "name": "PolicyViolationFromSource",
      "shortDescription": {"text": "A policy rule about the source doesn't hold (not proved)"},

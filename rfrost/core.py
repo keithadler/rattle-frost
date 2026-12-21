@@ -32,7 +32,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 DATA = Path(__file__).resolve().parent / "data"
 
 # ---------------------------------------------------------------------------
@@ -398,6 +398,7 @@ class Function:
     impl: str | None = None
     body: str = ""
     end_line: int = 0
+    header: str = ""
 
     @property
     def path(self) -> str:
@@ -530,37 +531,42 @@ def scopes(text: str) -> list[tuple[int, int, str, str]]:
 def read_functions(src: Path) -> list[Function]:
     functions = []
     for path in sorted(src.rglob("*.rt")):
-        raw = path.read_text(errors="replace")
-        text = strip_comments(raw)
-        externs = extern_ranges(text)
-        base = file_module(src, path)
-        blocks = scopes(text)
-        for m in FN_RE.finditer(text):
-            attrs = re.findall(r"#\[([^\]]*)\]", m.group(1) or "")
-            tail = signature_tail(text, m.end())
-            body_start = m.end() + len(tail)
-            body = ""
-            end = body_start
-            if body_start < len(text) and text[body_start] == "{":
-                end = match_brace(text, body_start)
-                body = text[body_start:end]
-            enclosing = sorted((b for b in blocks if b[0] <= m.start() < b[1]), key=lambda b: b[0])
-            mods = [b[3] for b in enclosing if b[2] == "mod"]
-            impls = [b[3] for b in enclosing if b[2] == "impl"]
-            fn = Function(
-                name=m.group(3), file=str(path), line=text.count("\n", 0, m.start(3)) + 1,
-                attrs=attrs, clauses=tail, is_async=bool(m.group(2)),
-                foreign=any(a <= m.start() < b for a, b in externs),
-                module="::".join(p for p in [base, *mods] if p),
-                impl=impls[-1] if impls else None,
-                body=body, end_line=text.count("\n", 0, end) + 1,
-            )
-            for spec in clause_body(tail, "spec"):
-                fn.limit = limit_body(spec)
-            for kw in ("always", "ensures", "requires"):
-                if re.search(rf"(?<![\w*]){kw}\s+io\s*\{{", tail):
-                    fn.io.extend(f"{kw} io {{ {b} }}" for b in clause_body(tail, f"{kw} io"))
-            functions.append(fn)
+        functions.extend(parse_functions(src, path, path.read_text(errors="replace")))
+    return functions
+
+
+def parse_functions(src: Path, path: Path, raw: str) -> list[Function]:
+    functions = []
+    text = strip_comments(raw)
+    externs = extern_ranges(text)
+    base = file_module(src, path)
+    blocks = scopes(text)
+    for m in FN_RE.finditer(text):
+        attrs = re.findall(r"#\[([^\]]*)\]", m.group(1) or "")
+        tail = signature_tail(text, m.end())
+        body_start = m.end() + len(tail)
+        body = ""
+        end = body_start
+        if body_start < len(text) and text[body_start] == "{":
+            end = match_brace(text, body_start)
+            body = text[body_start:end]
+        enclosing = sorted((b for b in blocks if b[0] <= m.start() < b[1]), key=lambda b: b[0])
+        mods = [b[3] for b in enclosing if b[2] == "mod"]
+        impls = [b[3] for b in enclosing if b[2] == "impl"]
+        fn = Function(
+            name=m.group(3), file=str(path), line=text.count("\n", 0, m.start(3)) + 1,
+            header=text[m.start():body_start].strip(), attrs=attrs, clauses=tail, is_async=bool(m.group(2)),
+            foreign=any(a <= m.start() < b for a, b in externs),
+            module="::".join(p for p in [base, *mods] if p),
+            impl=impls[-1] if impls else None,
+            body=body, end_line=text.count("\n", 0, end) + 1,
+        )
+        for spec in clause_body(tail, "spec"):
+            fn.limit = limit_body(spec)
+        for kw in ("always", "ensures", "requires"):
+            if re.search(rf"(?<![\w*]){kw}\s+io\s*\{{", tail):
+                fn.io.extend(f"{kw} io {{ {b} }}" for b in clause_body(tail, f"{kw} io"))
+        functions.append(fn)
     return functions
 
 
