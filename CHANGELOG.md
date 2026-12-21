@@ -1,11 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (20 December 2026)
 
-- Added advisory `review --compare-contracts` and the Action input
-  `compare-contracts`. Show example inputs and results admitted or excluded
-  by changes to simple Boolean and 8-bit integer contracts. Report unknown
-  for unsupported comparisons. Combine with `--freeze-specs` for enforcement.
+Run `rattle-frost review --base origin/main --head HEAD --compare-contracts`
+to see examples of inputs or results that a contract change allows or excludes.
+For example, replacing `ensures { result ≡ n * 2 }` with `ensures { true }`
+can now allow `n=0, result=1`.
+
+- Enable `compare-contracts: "true"` in the GitHub Action to include examples
+  in the Markdown summary. The comparison is advisory by default.
+- Combine with `--freeze-specs` to block detected contract edits and include
+  comparison details in SARIF under RF004.
+- The source reader compares a bounded subset of Boolean and 8-bit integer
+  contracts. Unsupported comparisons report `unknown`. Examples describe what
+  the contract permits, regardless of what the implementation actually returns.
 
 ## 0.4.0 (20 December 2026)
 

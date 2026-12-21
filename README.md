@@ -24,6 +24,7 @@ something a person can review and a machine can enforce:
 | **`explain`** | A manifest in plain English: what `main` may do (proved), what each module may do, and what no limit covers. |
 | **`diff`** | Compares two versions by capability, not text. Works on folders, saved manifests, or any git revision (`main:crates/server`). |
 | **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
+| **[`review --compare-contracts`](#compare-contracts)** | See an example input or return value that a changed contract now allows or excludes. |
 | **[`review --freeze-specs`](#freeze-the-spec-during-a-rewrite)** | Flag changes to inline contracts and AnTT spec files even when permissions stay the same. |
 | **[`quality`](#contract-quality)** | Find hollow clauses and flag return values with no visible guarantee. |
 | **`policy`** | Business rules (`forbid the network in "parser"`) that explain themselves when they fire, plus site policy no project can loosen. |
@@ -118,7 +119,7 @@ asks why a service is allowed to open sockets.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.4.0
+pip install git+https://github.com/keithadler/rattle-frost@v0.5.0
 ```
 
 Or run it from a checkout, with no install:
@@ -349,7 +350,7 @@ rattle-frost review --base origin/main --head HEAD --check-quality \
 Review compares findings by file, function, rule and message. Moving a
 function to another file counts as new. Shifting its line number does not.
 New errors exit 3 even with `--allow-wider`. Warnings alone exit 0.
-The v0.4.0 Action input is `check-quality: "true"` and defaults to off.
+The Action input is `check-quality: "true"` and defaults to off.
 Combine it with `freeze-specs` to flag other contract edits as well.
 
 ## In CI
@@ -367,11 +368,11 @@ fails. `--allow-wider` reports the widening without failing.
 
 ### Compare contracts
 
-From a development checkout of frost, point `--repo` at the Git repository
-you want to review. Omit it to review the current repository:
+Run this from the repository you want to review. Add `--repo /path/to/repo`
+to review a different checkout. Omit `--head HEAD` to include local edits.
 
 ```bash
-python3 -m rfrost review --repo /path/to/repo --base origin/main --head HEAD --compare-contracts
+rattle-frost review --base origin/main --head HEAD --compare-contracts
 ```
 
 Suppose `double(n: u8) -> u8` still requires `n < 128` but its postcondition
@@ -400,8 +401,8 @@ one example per direction in the terminal and Markdown summary.
 - This option is advisory. Add `--freeze-specs` to block detected edits
   even if the comparison is unknown or the allowed values are identical.
   When both are enabled, RF004 includes the comparison in SARIF.
-  The development Action accepts `compare-contracts: "true"`. The pinned
-  v0.4.0 release below predates this option.
+  Set `compare-contracts: "true"` in the GitHub Action to include examples
+  in the job summary. This option defaults to off.
 
 ### Freeze the spec during a rewrite
 
@@ -443,8 +444,9 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.4.0
+  - uses: keithadler/rattle-frost@v0.5.0
     with:
+      compare-contracts: "true"  # Show examples of changed behavior allowed by the contract
       check-quality: "true"  # Fail on new contract errors
       freeze-specs: "true"  # Optional, off by default
       policy: |
@@ -606,8 +608,8 @@ source reader can reliably detect and what needs support from Rattle.
 | Version | Goal | What reviewers will see |
 |---|---|---|
 | [**v0.4.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.4.0) · Released | Contract quality and hollow proof detection | Flag simple cases such as `ensures { ⊤ }` and `requires { ⊥ }`. Warn about Boolean and integer returns with no visible result constraint. |
-| **v0.5.0** · In progress | Semantic contract diffs | Explain which inputs or results a change admits. Show a counterexample when possible and mark unsupported comparisons as unknown. |
-| **v0.6.0** | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
+| [**v0.5.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.5.0) · Released | Semantic contract diffs | Show newly allowed or excluded inputs and results for supported Boolean and 8-bit integer contracts. Mark unsupported comparisons as unknown. |
+| **v0.6.0** · Planned | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
 | **v0.7.0** | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
 | **v0.8.0** | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
 | **v1.0.0** | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
