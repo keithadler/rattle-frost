@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from rfrost import cli, core, mcp, needs, policy, report, seccomp  # noqa: E402
+from rfrost import cli, contracts, core, mcp, needs, policy, report, seccomp  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures"
 
@@ -24,6 +24,45 @@ def run(*argv):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = cli.main([str(a) for a in argv])
     return code, out.getvalue() + err.getvalue()
+
+
+class ContractComparison(unittest.TestCase):
+    def compare(self, before, after, signature="(n: u8) -> u8"):
+        def parse(clauses):
+            text = f"fn example{signature} {clauses} {{ 0 }}"
+            return core.parse_functions(Path("src"), Path("src/lib.rt"), text)[0]
+        return contracts.compare(parse(before), parse(after))
+
+    def test_equivalent_bounds(self):
+        self.assertEqual(self.compare("requires { n < 128 }", "requires { n ≤ 127 }"),
+                         ["same allowed inputs and results"])
+
+    def test_only_compare_results_for_common_inputs(self):
+        clause = "requires { n < 128 } ensures { result ≡ n * 2 }"
+        self.assertEqual(self.compare(clause, clause.replace("128", "129")),
+                         ["newly allowed input: n=128"])
+
+    def test_both_directions(self):
+        self.assertEqual(self.compare("ensures { result ≡ false }", "ensures { result ≡ true }",
+                                      "() -> bool"),
+                         ["no longer allowed result: result=false", "newly allowed result: result=true"])
+
+    def test_signed_multiple_inputs(self):
+        self.assertEqual(self.compare("requires { x < y }", "requires { x ≤ y }", "(x: i8, y: i8)"),
+                         ["newly allowed input: x=-128, y=-128"])
+
+    def test_unsupported_is_unknown(self):
+        for clause in ("requires { unknown n }", "requires { n < 256 }", "ensures { result ≡ n * 2 }",
+                       "requires { result ≡ n }", "spec { opaque }", "ensures { result ≡ n + 1 }"):
+            with self.subTest(clause=clause):
+                self.assertIn("unknown", self.compare("", clause)[0])
+        self.assertIn("budget", self.compare("", "requires { x < y }", "(x: u8, y: u8) -> u8")[0])
+
+    def test_disjoint_inputs(self):
+        result = self.compare("requires { n < 1 }", "requires { n > 0 }")
+        self.assertIn("no longer allowed input: n=0", result)
+        self.assertIn("newly allowed input: n=1", result)
+        self.assertIn("no shared inputs to compare results", result)
 
 
 class Quality(unittest.TestCase):
@@ -284,6 +323,30 @@ class Git(unittest.TestCase):
         self.assertEqual(loc["artifactLocation"]["uri"], "apps/greeter/specs/Allows.antt")
         self.assertEqual(loc["region"]["startLine"], 7)
         self.assertIn("➕", md.read_text())
+
+    def test_compare_contracts_is_advisory(self):
+        src = Path("apps/greeter/src/main.rt")
+        src.write_text(src.read_text().replace("result ≡ n * 2", "true"))
+        args = ("review", "--base", "HEAD", "--compare-contracts", "--markdown", "review.md")
+        code, out = run(*args)
+        self.assertEqual(code, 0, out)
+        example = "newly allowed result: n=0, result=1"
+        self.assertIn(example, out)
+        self.assertIn(example, Path("review.md").read_text())
+        code, out = run(*args, "--freeze-specs", "--sarif", "out.json")
+        self.assertEqual(code, 3, out)
+        self.assertIn(example, json.loads(Path("out.json").read_text())["runs"][0]["results"][0]["message"]["text"])
+
+    def test_compare_committed_removal(self):
+        src = Path("apps/greeter/src/main.rt")
+        original = src.read_text()
+        src.write_text(original.replace("requires { n < 128 }", "").replace("ensures { result ≡ n * 2 }", ""))
+        git(self.repo, "commit", "-qam", "remove both clauses")
+        src.write_text(original)
+        code, out = run("review", "--base", "HEAD~1", "--head", "HEAD", "--compare-contracts")
+        self.assertEqual(code, 0, out)
+        self.assertIn("newly allowed input: n=128", out)
+        self.assertIn("newly allowed result: n=0, result=1", out)
 
     def test_quality_review_diff(self):
         src = Path("apps/greeter/src/main.rt")

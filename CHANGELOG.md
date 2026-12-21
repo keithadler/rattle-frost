@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added advisory `review --compare-contracts` and the Action input
+  `compare-contracts`. Show example inputs and results admitted or excluded
+  by changes to simple Boolean and 8-bit integer contracts. Report unknown
+  for unsupported comparisons. Combine with `--freeze-specs` for enforcement.
+
 ## 0.4.0 (20 December 2026)
 
 - Added `quality CRATE` and the read-only MCP `quality` tool. The source

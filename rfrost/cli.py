@@ -145,7 +145,7 @@ def cmd_review(args) -> int:
     md.append(f"## rattle-frost review\n\n`{args.base}` → `{args.head or 'working tree'}`, "
               f"{len(crates)} crate{'s' * (len(crates) != 1)}\n")
     files = []
-    if args.freeze_specs or args.check_quality:
+    if args.freeze_specs or args.check_quality or args.compare_contracts:
         files = review.changed_files(top, args.base, args.head, args.crate)
     if args.check_quality:
         findings = list(review.new_quality_findings(top, args.base, args.head, files))
@@ -158,14 +158,26 @@ def cmd_review(args) -> int:
         if not findings:
             md.append("No new findings.")
         md.append("")
-    frozen = list(review.frozen_changes(top, args.base, args.head, files)) if args.freeze_specs else []
-    if frozen:
-        md.append("### Frozen specifications changed\n")
-        for name, line, message in frozen:
-            print(f"  frozen: {name}: {message}")
+    edits = []
+    if args.freeze_specs or args.compare_contracts:
+        edits = list(review.contract_changes(top, args.base, args.head, files, args.compare_contracts))
+    frozen = args.freeze_specs and bool(edits)
+    if edits:
+        title = "Frozen specifications changed" if frozen else "Contract comparison (source only)"
+        md.append(f"### {title}\n")
+        for name, line, message, details in edits:
+            label = "frozen" if frozen else "comparison"
+            print(f"  {label}: {name}: {message}")
             md.append(f"- `{name}`: {message}")
-            sarif_results.append(review.sarif_result("RF004", message, name, line))
+            for detail in details:
+                print(f"    {detail}")
+                md.append(f"  - `{detail}`")
+            if frozen:
+                sarif_results.append(review.sarif_result("RF004", "; ".join([message, *details]), name, line))
         md.append("")
+    elif args.compare_contracts:
+        print("No contract edits detected by the source reader.")
+        md.append("No contract edits detected by the source reader.\n")
     for rel in crates:
         head_path = top / rel
         try:
@@ -225,7 +237,7 @@ def cmd_review(args) -> int:
                                                              f"{f.rule.text}: {f.message}", uri, line))
         finally:
             review.close_snapshots()
-    if not crates and not frozen and not sarif_results:
+    if not crates and not edits and not sarif_results:
         print("no Rattle crate changed")
         md.append("No Rattle crate changed.\n")
     if args.sarif:
@@ -380,6 +392,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-p", "--policy", action="append", default=[], metavar="FILE")
     s.add_argument("--sarif", metavar="FILE")
     s.add_argument("--markdown", metavar="FILE")
+    s.add_argument("--compare-contracts", action="store_true",
+                   help="show example inputs and results affected by contract edits (advisory)")
     s.add_argument("--check-quality", action="store_true",
                    help="report new contract quality findings and fail on new errors")
     s.add_argument("--freeze-specs", action="store_true",

@@ -104,6 +104,7 @@ asks why a service is allowed to open sockets.
 - [Policy](#policy)
 - [Contract quality](#contract-quality)
 - [In CI](#in-ci)
+  - [Compare contracts](#compare-contracts)
   - [Freeze the spec during a rewrite](#freeze-the-spec-during-a-rewrite)
 - [Approvals](#approvals)
 - [Kernel filters](#kernel-filters)
@@ -364,6 +365,44 @@ rattle-frost review --base origin/main -p server.policy \
 It exits 3 if any crate may do more than before, or if a proved policy rule
 fails. `--allow-wider` reports the widening without failing.
 
+### Compare contracts
+
+From a development checkout of frost, point `--repo` at the Git repository
+you want to review. Omit it to review the current repository:
+
+```bash
+python3 -m rfrost review --repo /path/to/repo --base origin/main --head HEAD --compare-contracts
+```
+
+Suppose `double(n: u8) -> u8` still requires `n < 128` but its postcondition
+changes from `result ≡ n * 2` to `true`. The review shows a result that the
+new contract permits and the old one ruled out:
+
+```text
+  comparison: src/main.rt: contract changed for math::double
+    newly allowed result: n=0, result=1
+```
+
+The example describes the contract. It doesn't say the implementation
+returns 1. Frost checks inputs in both directions and compares possible
+returns only for inputs that meet both versions' preconditions. It prints
+one example per direction in the terminal and Markdown summary.
+
+- The reader matches functions by file and path. It compares plain
+  `requires` and `ensures` clauses over `bool`, `u8` and `i8`. It accepts
+  truth constants, comparisons between variables or against literals,
+  and multiplication on the right by a small nonnegative integer.
+- The comparison enumerates up to 65,536 input and result combinations
+  and budgets 1,048,576 clause checks per function. Unsupported expressions,
+  changed signatures, out-of-range products and larger comparisons give
+  `unknown`. External AnTT files also give `unknown`. The source reader
+  can miss edits in syntax it doesn't recognize.
+- This option is advisory. Add `--freeze-specs` to block detected edits
+  even if the comparison is unknown or the allowed values are identical.
+  When both are enabled, RF004 includes the comparison in SARIF.
+  The development Action accepts `compare-contracts: "true"`. The pinned
+  v0.4.0 release below predates this option.
+
 ### Freeze the spec during a rewrite
 
 An agent can replace `ensures { result ≡ n * 2 }` with `ensures { true }`
@@ -567,7 +606,7 @@ source reader can reliably detect and what needs support from Rattle.
 | Version | Goal | What reviewers will see |
 |---|---|---|
 | [**v0.4.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.4.0) · Released | Contract quality and hollow proof detection | Flag simple cases such as `ensures { ⊤ }` and `requires { ⊥ }`. Warn about Boolean and integer returns with no visible result constraint. |
-| **v0.5.0** · Planned | Semantic contract diffs | Explain which inputs or results a change admits. Show a counterexample when possible and mark unsupported comparisons as unknown. |
+| **v0.5.0** · In progress | Semantic contract diffs | Explain which inputs or results a change admits. Show a counterexample when possible and mark unsupported comparisons as unknown. |
 | **v0.6.0** | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
 | **v0.7.0** | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
 | **v0.8.0** | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |

@@ -19,7 +19,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import core, quality
+from . import contracts, core, quality
 
 REV_SPEC = re.compile(r"^(?P<rev>[^:\s]+):(?P<path>.*)$")
 
@@ -171,13 +171,12 @@ def crate_of(path: Path, top: Path) -> Path | None:
     return None
 
 
-def _contracts(name: str, text: str) -> dict[str, list[tuple[str, int]]]:
+def _contracts(name: str, text: str) -> dict[str, list[core.Function]]:
     contracts = {}
     path = Path(name)
     src = next(parent for parent in path.parents if parent.name == "src")
     for fn in core.parse_functions(src, path, text):
-        if "{" in fn.clauses:
-            contracts.setdefault(fn.path, []).append((fn.header, fn.line))
+        contracts.setdefault(fn.path, []).append(fn)
     return contracts
 
 
@@ -216,15 +215,15 @@ def new_quality_findings(top, base, head, files):
                 yield f
 
 
-def frozen_changes(top, base, head, files):
+def contract_changes(top, base, head, files, compare):
     for name, status in files:
         path = Path(name)
         action = {"A": "added", "D": "removed"}.get(status, "changed")
         if path.suffix == ".antt" and "specs" in path.parts:
-            yield name, None, f"spec file {action}"
+            yield name, None, f"spec file {action}", ["unknown (external specification)"]
         elif path.suffix == ".rt" and "src" in path.parts:
             if status in ("T", "U") or (not head and (top / name).is_symlink()):
-                yield name, None, "cannot compare contracts after file type change or conflict"
+                yield name, None, "cannot compare contracts after file type change or conflict", ["unknown"]
                 continue
             old = {} if status == "A" else _contracts(name, git(top, "show", f"{base}:{name}"))
             new = {}
@@ -233,9 +232,18 @@ def frozen_changes(top, base, head, files):
                 new = _contracts(name, text)
             for key in sorted(old.keys() | new.keys()):
                 before, after = old.get(key, []), new.get(key, [])
-                if [h for h, _ in before] != [h for h, _ in after]:
-                    kind = "removed" if not after else "added" if not before else "changed"
-                    yield name, after[0][1] if after else None, f"contract {kind} for {key}"
+                old_headers = [fn.header for fn in before if "{" in fn.clauses]
+                new_headers = [fn.header for fn in after if "{" in fn.clauses]
+                if old_headers == new_headers:
+                    continue
+                kind = "removed" if not new_headers else "added" if not old_headers else "changed"
+                details = []
+                if compare:
+                    if len(before) == len(after) == 1:
+                        details = contracts.compare(before[0], after[0])
+                    else:
+                        details = ["unknown (missing or ambiguous function)"]
+                yield name, after[0].line if after else None, f"contract {kind} for {key}", details
 
 
 def changed_crates(top: Path, base: str, head: str | None) -> list[str]:

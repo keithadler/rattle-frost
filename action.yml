@@ -13,6 +13,9 @@ inputs:
   policy:
     description: Policy files, one per line.
     default: ""
+  compare-contracts:
+    description: Show example inputs and results affected by contract edits.
+    default: "false"
   check-quality:
     description: Report new contract quality findings and fail on new errors.
     default: "false"
@@ -41,6 +44,7 @@ runs:
       env:
         RF_BASE: ${{ inputs.base }}
         RF_POLICY: ${{ inputs.policy }}
+        RF_COMPARE_CONTRACTS: ${{ inputs.compare-contracts }}
         RF_CHECK_QUALITY: ${{ inputs.check-quality }}
         RF_FREEZE_SPECS: ${{ inputs.freeze-specs }}
         RF_ALLOW_WIDER: ${{ inputs.allow-wider }}
@@ -52,6 +56,7 @@ runs:
         [ "$RF_ALLOW_WIDER" = "true" ] && args+=(--allow-wider)
         [ "$RF_FREEZE_SPECS" = "true" ] && args+=(--freeze-specs)
         [ "$RF_CHECK_QUALITY" = "true" ] && args+=(--check-quality)
+        [ "$RF_COMPARE_CONTRACTS" = "true" ] && args+=(--compare-contracts)
         set +e
         PYTHONPATH="$RF_HOME" python -P -m rfrost "${args[@]}"
         status=$?
