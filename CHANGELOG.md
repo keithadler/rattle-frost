@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 (20 December 2026)
+
+Run `rattle-frost compare ./legacy ./rewrite --cases cases.jsonl` on Linux
+or macOS. Use trusted executables and inputs. Processes run with your
+permissions and have no sandbox.
+
+- Compare exit status, stdout and stderr on identical arguments and input.
+  See the first differing byte in each stream and replay cases by name
+  with `--case`. Use `--json` for machine-readable results.
+- Exit 0 means observed agreement on the selected cases. It cannot prove
+  equivalence. Mismatches exit 3. Timeouts, signals and output limits give
+  an inconclusive result and exit 1.
+- Try the [binary data example](https://github.com/keithadler/rattle-frost/tree/v0.8.0/examples/compare)
+  to see a rewrite drop bytes after encountering a NUL.
+
 ## 0.7.0 (20 December 2026)
 
 - Added `approve --history FILE` to append SSH-signed approvals with release

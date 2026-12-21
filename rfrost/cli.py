@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import approvals, brief, core, history, mcp, needs, policy, quality, report, review, seccomp
+from . import approvals, brief, compare, core, history, mcp, needs, policy, quality, report, review, seccomp
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED_TO_BUILD, EXIT_WIDER = 0, 1, 2, 3
 
@@ -21,9 +21,9 @@ A frost-style review layer over Rattle's proved limits.
 
 Rattle proves what a program does. rattle-frost says what it may do in plain
 words, compares versions by capability, checks policy, binds approvals, and
-turns the proof into a seccomp filter. It reads source and never runs Rattle.
+turns the proof into a seccomp filter. Only compare runs user-supplied programs.
 
-Exit status: 0 fine, 3 wider, policy violation or contract check failed,
+Exit status: 0 fine, 3 review refused or comparison differed,
 2 refused to produce output, 1 an error."""
 
 
@@ -100,6 +100,14 @@ def cmd_policy_from(args) -> int:
     m = core.build_manifest(crate)
     emit(policy.starter(m, core.load_rows(crate), needs.analyse(crate, m)), args.output)
     return EXIT_OK
+
+
+def cmd_compare(args) -> int:
+    result = compare.compare(args.reference, args.candidate, args.cases, args.timeout, args.case)
+    print(json.dumps(result, indent=2) if args.json else compare.render(result))
+    if result["errors"]:
+        return EXIT_ERROR
+    return EXIT_WIDER if result["mismatches"] else EXIT_OK
 
 
 def cmd_diff(args) -> int:
@@ -415,6 +423,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = add("policy-from", cmd_policy_from, "a starter policy describing what a crate does today")
     s.add_argument("crate")
     s.add_argument("-o", "--output")
+    s = add("compare", cmd_compare, "run two trusted executables on identical inputs (POSIX, no sandbox)")
+    s.add_argument("reference", type=Path, help="path to the trusted reference executable")
+    s.add_argument("candidate", type=Path, help="path to the trusted candidate executable")
+    s.add_argument("--cases", required=True, type=Path, metavar="FILE", help="JSON Lines test cases")
+    s.add_argument("--case", metavar="NAME", help="replay one named case")
+    s.add_argument("--timeout", type=float, default=5, help="seconds per execution (default: 5)")
+    s.add_argument("--json", action="store_true")
     s = add("diff", cmd_diff, "compare two versions by what they may do (folders, JSON, or REV:PATH)")
     s.add_argument("old")
     s.add_argument("new")

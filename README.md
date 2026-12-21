@@ -22,6 +22,7 @@ something a person can review and a machine can enforce:
 | | |
 |---|---|
 | **`explain`** | A manifest in plain English: what `main` may do (proved), what each module may do, and what no limit covers. |
+| **[`compare`](#compare-a-rewrite-with-a-reference)** | Run trusted reference and candidate executables on the same inputs. Locate the first differing byte on each output stream. |
 | **`diff`** | Compares two versions by capability, not text. Works on folders, saved manifests, or any git revision (`main:crates/server`). |
 | **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
 | **[`review --compare-contracts`](#compare-contracts)** | See an example input or return value that a changed contract now allows or excludes. |
@@ -36,8 +37,8 @@ something a person can review and a machine can enforce:
 | **[`brief`](#for-agents)** | Give an agent the current contracts, permissions, policy and review concerns before it edits a crate. |
 | **`mcp`** | Nine read-only review tools over the Model Context Protocol, for agents. |
 
-Pure Python 3.10+, standard library only. It reads source and never runs
-Rattle.
+Pure Python 3.10+, standard library only. Source review does not run your
+program. The separate `compare` command runs the two executables you name.
 
 > rattle-frost is an independent project. It is not affiliated with or
 > endorsed by Anthropic, and Rattle itself is a research preview: see its
@@ -105,6 +106,7 @@ asks why a service is allowed to open sockets.
 - [Install](#install)
 - [A tour](#a-tour)
 - [Policy](#policy)
+- [Compare a rewrite with a reference](#compare-a-rewrite-with-a-reference)
 - [Contract quality](#contract-quality)
 - [In CI](#in-ci)
   - [Compare contracts](#compare-contracts)
@@ -122,7 +124,7 @@ asks why a service is allowed to open sockets.
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.7.0
+pip install git+https://github.com/keithadler/rattle-frost@v0.8.0
 ```
 
 Or run it from a checkout, with no install:
@@ -306,6 +308,73 @@ instructions for widening its own bounds.
 
 Two complete examples are in [`examples/policies`](examples/policies).
 
+## Compare a rewrite with a reference
+
+Use `compare` to run the same cases through two **trusted, already-built
+executables** on Linux or macOS. For a migration, give the legacy C program
+first and the Rattle build second. Frost compares exit status, stdout and
+stderr byte for byte, including trailing newlines and NUL bytes.
+
+```bash
+rattle-frost compare ./legacy ./rewrite --cases cases.jsonl
+```
+
+**This command executes both programs with your permissions.** Run only
+trusted binaries and inputs, or supply your own isolation. Each run gets a
+fresh temporary working directory, a minimal environment (`PATH`, `LC_ALL=C`,
+`TZ=UTC`) and piped stdin. Programs can still reach the network and files
+outside that directory. The MCP server and GitHub Action never invoke this
+command.
+
+### Try a failing example
+
+From the repository root, compile the two small C examples. The candidate
+uses a string function that loses binary data.
+
+```bash
+demo=$(mktemp -d)
+cc examples/compare/reference.c -o "$demo/reference"
+cc examples/compare/candidate.c -o "$demo/candidate"
+rattle-frost compare "$demo/reference" "$demo/candidate" \
+  --cases examples/compare/cases.jsonl
+```
+
+```text
+3/4 cases matched. Observed behavior only. Equivalence is unproved.
+Mismatch at line 3 (binary)
+  stdout at byte 0 (hex): reference 00ff0a, candidate EOF
+```
+
+The reference returned three bytes. The candidate returned none. This
+example intentionally exits 3. Add `--case binary` to replay just that
+input or `--json` for structured results.
+
+### Write a case file
+
+Each nonblank line is a JSON object with a unique `name`. Optional `args`
+are passed literally without a shell. Use `stdin` for UTF-8 text or
+`stdin_base64` for bytes. Omitting both sends an empty stream.
+
+```jsonl
+{"name":"empty"}
+{"name":"line","stdin":"hello\n"}
+{"name":"binary","stdin_base64":"AP8K"}
+{"name":"invalid argument","args":["--invalid"]}
+```
+
+- Exit **0** means all selected cases matched. Matching nonzero exit codes
+  count as agreement when both streams match too.
+- Exit **3** means an observed difference. Reports include the first
+  differing byte offset (starting at zero) and up to 16 bytes of hex per
+  stream. Avoid logging sensitive test data.
+- Exit **1** means an invalid request or an inconclusive run. A signal,
+  timeout or more than 1 MiB of combined output per process takes precedence
+  over mismatches. Set `--timeout` in seconds per run (default 5, maximum 3600).
+
+These observations cover only the supplied cases. They leave filesystem
+changes, network effects, timing and untested inputs unchecked. Run Rattle's
+proofs and capability review separately.
+
 ## Contract quality
 
 A frozen contract can still be hollow on day one. Suppose a rewrite of
@@ -447,7 +516,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.7.0
+  - uses: keithadler/rattle-frost@v0.8.0
     with:
       compare-contracts: "true"  # Show examples of changed behavior allowed by the contract
       check-quality: "true"  # Fail on new contract errors
@@ -722,8 +791,8 @@ source reader can reliably detect and what needs support from Rattle.
 | [**v0.5.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.5.0) · Released | Semantic contract diffs | Show newly allowed or excluded inputs and results for supported Boolean and 8-bit integer contracts. Mark unsupported comparisons as unknown. |
 | [**v0.6.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.6.0) · Released | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
 | [**v0.7.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.7.0) · Released | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
-| **v0.8.0** · Planned | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
-| **v1.0.0** | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
+| [**v0.8.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.8.0) · Released | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
+| **v1.0.0** · Planned | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
 
 ## Development
 
@@ -731,7 +800,8 @@ source reader can reliably detect and what needs support from Rattle.
 python3 -m unittest discover -s tests
 ```
 
-60 tests: the limit parser, manifests, the source analysis, every policy
+The suite covers reference comparisons, signed history, the limit parser,
+manifests, source analysis, every policy
 rule, seccomp argument filters, git revisions and `review` against a
 throwaway repository, SARIF, signing with a real SSH key (including
 tampering and the wrong signer), the HTML report, and the MCP protocol.
@@ -744,7 +814,8 @@ tests/kernel/check.sh
 ```
 
 Exit status `0` means success. Status `3` indicates wider capabilities,
-a policy violation, a contract quality error or a frozen spec change. Status `2` means frost refused
+a policy violation, a contract quality error, a frozen spec change or a
+reference mismatch. Status `2` means frost refused
 to produce output, and `1` indicates an error.
 
 ## License

@@ -1,0 +1,4 @@
+{"name":"empty"}
+{"name":"line","stdin":"hello\n"}
+{"name":"binary","stdin_base64":"AP8K"}
+{"name":"invalid argument","args":["--invalid"]}
