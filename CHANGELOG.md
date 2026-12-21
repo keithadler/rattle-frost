@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (20 December 2026)
+
+- Added `quality CRATE` and the read-only MCP `quality` tool. The source
+  checks flag trivial postconditions (RF101), impossible preconditions
+  (RF102) and missing result constraints on Boolean and integer returns (RF103).
+- Added `review --check-quality` and the opt-in Action input `check-quality`.
+  New errors fail review. Warnings remain advisory. Findings include
+  source locations in the CLI, Markdown and SARIF.
+- Try `rattle-frost quality path/to/crate --json` for a full inventory or
+  `rattle-frost review --base origin/main --head HEAD --check-quality` for
+  new findings. These checks match source patterns. Run proofs separately.
+
 ## 0.3.0 (20 December 2026)
 
 - Run `rattle-frost review --base origin/main --head HEAD --freeze-specs` to

@@ -16,11 +16,13 @@ import json
 import sys
 from pathlib import Path
 
-from . import core, needs, policy, review, seccomp
+from . import core, needs, policy, quality, review, seccomp
 
 PROTOCOL = "2025-06-18"
 
 TOOLS = [
+    {"name": "quality", "description": "Find hollow contracts and missing result constraints in source.",
+     "inputSchema": {"type": "object", "properties": {"crate": {"type": "string"}}, "required": ["crate"]}},
     {"name": "explain", "description": "Plain-English manifest of what a Rattle crate may do, from its proved limits.",
      "inputSchema": {"type": "object", "properties": {"crate": {"type": "string", "description": "Crate folder"}},
                      "required": ["crate"]}},
@@ -52,6 +54,8 @@ def _capture(fn, *args, **kwargs) -> str:
 
 
 def call(name: str, args: dict) -> str:
+    if name == "quality":
+        return quality.render(quality.check(Path(args["crate"])))
     if name == "explain":
         crate = Path(args["crate"])
         return _capture(core.print_manifest, core.build_manifest(crate), core.load_rows(crate))

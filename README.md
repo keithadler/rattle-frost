@@ -25,6 +25,7 @@ something a person can review and a machine can enforce:
 | **`diff`** | Compares two versions by capability, not text. Works on folders, saved manifests, or any git revision (`main:crates/server`). |
 | **`review`** | Every crate a change touches, with the widened capabilities as SARIF on the pull request's diff and a Markdown summary. |
 | **[`review --freeze-specs`](#freeze-the-spec-during-a-rewrite)** | Flag changes to inline contracts and AnTT spec files even when permissions stay the same. |
+| **[`quality`](#contract-quality)** | Find hollow clauses and flag return values with no visible guarantee. |
 | **`policy`** | Business rules (`forbid the network in "parser"`) that explain themselves when they fire, plus site policy no project can loosen. |
 | **`why`** | For each allowed call, the line of source that seems to need it, and the calls nothing seems to need. |
 | **`approve`**, **`check`** | Binds a person's approval to what the crate may do, signed with any SSH key. A version that may do more is refused. |
@@ -101,6 +102,7 @@ asks why a service is allowed to open sockets.
 - [Install](#install)
 - [A tour](#a-tour)
 - [Policy](#policy)
+- [Contract quality](#contract-quality)
 - [In CI](#in-ci)
   - [Freeze the spec during a rewrite](#freeze-the-spec-during-a-rewrite)
 - [Approvals](#approvals)
@@ -109,12 +111,13 @@ asks why a service is allowed to open sockets.
 - [What is proved and what isn't](#what-is-proved-and-what-isnt)
 - [How it reads Rattle](#how-it-reads-rattle)
 - [What Rattle would need for the rest](#what-rattle-would-need-for-the-rest)
+- [Roadmap](#roadmap)
 - [Development](#development)
 
 ## Install
 
 ```bash
-pip install git+https://github.com/keithadler/rattle-frost@v0.3.0
+pip install git+https://github.com/keithadler/rattle-frost@v0.4.0
 ```
 
 Or run it from a checkout, with no install:
@@ -298,6 +301,56 @@ instructions for widening its own bounds.
 
 Two complete examples are in [`examples/policies`](examples/policies).
 
+## Contract quality
+
+A frozen contract can still be hollow on day one. Suppose a rewrite of
+`double` promises `ensures { result ≡ result }`. Returning zero for every
+input satisfies that clause. A different problem arises with
+`requires { ⊥ }`. No caller can satisfy the precondition, so the function
+never has to deliver its promised result for a valid input.
+
+Run `rattle-frost quality path/to/crate` to check a crate. To see a
+deliberately weak contract, run this example from the repository root.
+It exits with status 3 because RF101 is an error.
+
+```bash
+python3 -m rfrost quality tests/fixtures/foreign
+```
+
+```text
+Contract quality (source checks only)
+src/main.rt:3: error RF101 crc32: ensures { ⊤ } always holds. This clause constrains nothing.
+src/main.rt:7: warning RF103 main: No ordinary ensures clause mentions result. Check whether the return value needs a guarantee.
+1 error, 1 warning
+```
+
+| Rule | Pattern | Effect |
+|---|---|---|
+| RF101 | A whole postcondition is `⊤`, `true` or an identifier equal to itself with `≡`. | Error |
+| RF102 | A whole precondition is `⊥`, `false`, `x ≠ x`, `x < x` or `x > x`. | Error |
+| RF103 | An explicit Boolean or integer return type has no ordinary postcondition mentioning `result`. | Warning |
+
+The checker looks at each clause separately. A redundant clause can
+trigger RF101 even if another clause is useful. RF103 skips custom
+`spec` and named postconditions, and avoids repeating RF101. A mention of
+`result` alone doesn't establish that the result is adequately constrained.
+These checks use the source reader and ordinary comparison semantics.
+They don't evaluate arbitrary expressions, run Rattle or certify a proof.
+
+Use `quality CRATE --json` for a full inventory. To adopt the checks without
+first fixing existing findings, run:
+
+```bash
+rattle-frost review --base origin/main --head HEAD --check-quality \
+  --sarif review.sarif --markdown review.md
+```
+
+Review compares findings by file, function, rule and message. Moving a
+function to another file counts as new. Shifting its line number does not.
+New errors exit 3 even with `--allow-wider`. Warnings alone exit 0.
+The v0.4.0 Action input is `check-quality: "true"` and defaults to off.
+Combine it with `freeze-specs` to flag other contract edits as well.
+
 ## In CI
 
 `review` finds every Rattle crate a change touches, compares each with the
@@ -351,8 +404,9 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: keithadler/rattle-frost@v0.3.0
+  - uses: keithadler/rattle-frost@v0.4.0
     with:
+      check-quality: "true"  # Fail on new contract errors
       freeze-specs: "true"  # Optional, off by default
       policy: |
         policies/service.policy
@@ -441,7 +495,7 @@ takes four to six hours on 12 cores, which is more than a CI runner has.
 rattle-frost mcp
 ```
 
-This serves `explain`, `diff`, `why`, `resources`, `policy` and `seccomp`
+This serves `explain`, `diff`, `why`, `resources`, `quality`, `policy` and `seccomp`
 over MCP on stdio. Every tool only reads. There's no tool to approve, sign or
 write anything: the decision to widen what code may do stays with a person,
 and a server that approved on request would hand it back to the machine.
@@ -453,7 +507,7 @@ and a server that approved on request would hand it back to the machine.
 | What `main` may do: system calls, panics, heap aborts | **Proved**, and carried to the executable, when the build passes |
 | What each path in `specs/Allows.antt` may do | **Proved** as part of the crate's theorem |
 | Threads, memory mapping and waits | Never claimed banned: the verdict ignores those bans |
-| `why`, `resources`, rules marked *(source)* | **Read from source.** Matched by name, not proved |
+| `why`, `resources`, `quality`, rules marked *(source)* | **Read from source.** Matched by name, not proved |
 | Which files, paths, hosts or ports | **Not proved by anything.** Rattle's limits don't reach text arguments |
 | Foreign functions | **Taken on trust.** Listed so you know which ones |
 | That the build passed | **Not checked.** Run rattle-frost after a passing build, never instead of one |
@@ -505,6 +559,20 @@ These need changes in Rattle itself; a tool outside it can't add them:
 4. **The runtime's calls as build output.** A list generated with each build
    would make the seccomp filter exact.
 
+## Roadmap
+
+Future milestones may change as we learn what the
+source reader can reliably detect and what needs support from Rattle.
+
+| Version | Goal | What reviewers will see |
+|---|---|---|
+| [**v0.4.0**](https://github.com/keithadler/rattle-frost/releases/tag/v0.4.0) · Released | Contract quality and hollow proof detection | Flag simple cases such as `ensures { ⊤ }` and `requires { ⊥ }`. Warn about Boolean and integer returns with no visible result constraint. |
+| **v0.5.0** · Planned | Semantic contract diffs | Explain which inputs or results a change admits. Show a counterexample when possible and mark unsupported comparisons as unknown. |
+| **v0.6.0** | Agent briefs and MCP | Give an agent a summary of protected contracts, allowed effects and changes that need approval before it edits code. |
+| **v0.7.0** | Signed trust history | Trace changes in permissions, contracts and approvals across releases. |
+| **v0.8.0** | Reference implementation comparison | Run the same inputs through legacy C and rewritten Rattle code. Distinguish observed agreement from proved equivalence. |
+| **v1.0.0** | Integrated review and enforcement | Bring contract changes, capability diffs, proof evidence and approval decisions together in one pull request review. |
+
 ## Development
 
 ```bash
@@ -524,7 +592,7 @@ tests/kernel/check.sh
 ```
 
 Exit status `0` means success. Status `3` indicates wider capabilities,
-a policy violation or a frozen spec change. Status `2` means frost refused
+a policy violation, a contract quality error or a frozen spec change. Status `2` means frost refused
 to produce output, and `1` indicates an error.
 
 ## License

@@ -14,8 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0     # the base revision has to be there to compare against
-      - uses: keithadler/rattle-frost@v0.3.0
+      - uses: keithadler/rattle-frost@v0.4.0
         with:
+          check-quality: "true"  # Block new contract errors and report warnings.
           # freeze-specs: "true"  # Uncomment to freeze contracts during a rewrite.
           policy: |
             policies/service.policy

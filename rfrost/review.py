@@ -9,6 +9,7 @@ into a temporary folder, so nothing is checked out.
 
 from __future__ import annotations
 
+from collections import Counter
 import io
 import json
 import re
@@ -18,7 +19,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import core
+from . import core, quality
 
 REV_SPEC = re.compile(r"^(?P<rev>[^:\s]+):(?P<path>.*)$")
 
@@ -180,7 +181,7 @@ def _contracts(name: str, text: str) -> dict[str, list[tuple[str, int]]]:
     return contracts
 
 
-def frozen_changes(top: Path, base: str, head: str | None, crates: list[str] | None):
+def changed_files(top: Path, base: str, head: str | None, crates: list[str] | None):
     """Compare both sides of renames, even when a whole crate disappeared."""
     roots = [Path(c) for c in crates or []]
     paths = [] if Path(".") in roots else [f":(literal){root}" for root in roots]
@@ -192,7 +193,31 @@ def frozen_changes(top: Path, base: str, head: str | None, crates: list[str] | N
     if not head:
         extra = git(top, "ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
         changed.update((name, "A") for name in extra.split("\0") if name)
-    for name, status in sorted(changed.items()):
+    return sorted(changed.items())
+
+
+def new_quality_findings(top, base, head, files):
+    """Subtract pre-existing findings by function and message, ignoring line shifts."""
+    for name, status in files:
+        path = Path(name)
+        if status == "D" or path.suffix != ".rt" or "src" not in path.parts:
+            continue
+        if status in ("T", "U") or (not head and (top / name).is_symlink()):
+            raise ValueError(f"cannot check contract quality for {name}: file type change or conflict")
+        src = next(parent for parent in path.parents if parent.name == "src")
+        old = [] if status == "A" else quality.scan(src, name, git(top, "show", f"{base}:{name}"))
+        existing = Counter((f.function, f.rule, f.message) for f in old)
+        text = git(top, "show", f"{head}:{name}") if head else (top / name).read_text()
+        for f in quality.scan(src, name, text):
+            key = f.function, f.rule, f.message
+            if existing[key]:
+                existing[key] -= 1
+            else:
+                yield f
+
+
+def frozen_changes(top, base, head, files):
+    for name, status in files:
         path = Path(name)
         action = {"A": "added", "D": "removed"}.get(status, "changed")
         if path.suffix == ".antt" and "specs" in path.parts:
@@ -253,6 +278,11 @@ RULES = [
 ]
 
 
+RULES.extend({"id": rule, "name": name, "shortDescription": {"text": title},
+              "defaultConfiguration": {"level": level}}
+             for rule, (name, title, level) in quality.RULES.items())
+
+
 def sarif(results: list[dict]) -> dict:
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
@@ -267,7 +297,8 @@ def sarif(results: list[dict]) -> dict:
 
 
 def sarif_result(rule: str, message: str, uri: str | None, line: int | None) -> dict:
-    r = {"ruleId": rule, "level": "warning" if rule == "RF003" else "error", "message": {"text": message}}
+    level = next(r["defaultConfiguration"]["level"] for r in RULES if r["id"] == rule)
+    r = {"ruleId": rule, "level": level, "message": {"text": message}}
     if uri:
         loc = {"physicalLocation": {"artifactLocation": {"uri": uri}}}
         if line:

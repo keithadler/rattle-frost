@@ -6,12 +6,13 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 import json
 import os
 import sys
 from pathlib import Path
 
-from . import approvals, core, mcp, needs, policy, report, review, seccomp
+from . import approvals, core, mcp, needs, policy, quality, report, review, seccomp
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED_TO_BUILD, EXIT_WIDER = 0, 1, 2, 3
 
@@ -22,7 +23,7 @@ Rattle proves what a program does. rattle-frost says what it may do in plain
 words, compares versions by capability, checks policy, binds approvals, and
 turns the proof into a seccomp filter. It reads source and never runs Rattle.
 
-Exit status: 0 fine, 3 wider, policy violation or frozen spec changed,
+Exit status: 0 fine, 3 wider, policy violation or contract check failed,
 2 refused to produce output, 1 an error."""
 
 
@@ -127,6 +128,15 @@ def cmd_diff(args) -> int:
     return EXIT_WIDER if wider else EXIT_OK
 
 
+def cmd_quality(args) -> int:
+    findings = quality.check(Path(args.crate))
+    if args.json:
+        print(json.dumps({"source_only": True, "findings": [asdict(f) for f in findings]}, indent=2))
+    else:
+        print(quality.render(findings))
+    return EXIT_WIDER if any(f.level == "error" for f in findings) else EXIT_OK
+
+
 def cmd_review(args) -> int:
     top = review.repo_root(Path(args.repo))
     crates = args.crate or review.changed_crates(top, args.base, args.head)
@@ -134,7 +144,21 @@ def cmd_review(args) -> int:
     sarif_results, md, any_wider, any_finding = [], [], False, False
     md.append(f"## rattle-frost review\n\n`{args.base}` → `{args.head or 'working tree'}`, "
               f"{len(crates)} crate{'s' * (len(crates) != 1)}\n")
-    frozen = list(review.frozen_changes(top, args.base, args.head, args.crate)) if args.freeze_specs else []
+    files = []
+    if args.freeze_specs or args.check_quality:
+        files = review.changed_files(top, args.base, args.head, args.crate)
+    if args.check_quality:
+        findings = list(review.new_quality_findings(top, args.base, args.head, files))
+        md.append("### New contract quality findings (source checks only)\n")
+        print(quality.render(findings, "New contract quality findings"))
+        for f in findings:
+            any_finding |= f.level == "error"
+            md.append(f"- `{f.describe()}`")
+            sarif_results.append(review.sarif_result(f.rule, f"{f.function}: {f.message}", f.file, f.line))
+        if not findings:
+            md.append("No new findings.")
+        md.append("")
+    frozen = list(review.frozen_changes(top, args.base, args.head, files)) if args.freeze_specs else []
     if frozen:
         md.append("### Frozen specifications changed\n")
         for name, line, message in frozen:
@@ -201,7 +225,7 @@ def cmd_review(args) -> int:
                                                              f"{f.rule.text}: {f.message}", uri, line))
         finally:
             review.close_snapshots()
-    if not crates and not frozen:
+    if not crates and not frozen and not sarif_results:
         print("no Rattle crate changed")
         md.append("No Rattle crate changed.\n")
     if args.sarif:
@@ -345,6 +369,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("old")
     s.add_argument("new")
     s.add_argument("--json", action="store_true")
+    s = add("quality", cmd_quality, "flag hollow contracts and missing result constraints in source")
+    s.add_argument("crate")
+    s.add_argument("--json", action="store_true")
     s = add("review", cmd_review, "every crate a git change touches: diff, policy, SARIF, Markdown")
     s.add_argument("--base", required=True, help="the revision to compare against, such as origin/main")
     s.add_argument("--head", help="the revision under review (default: the working tree)")
@@ -353,6 +380,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-p", "--policy", action="append", default=[], metavar="FILE")
     s.add_argument("--sarif", metavar="FILE")
     s.add_argument("--markdown", metavar="FILE")
+    s.add_argument("--check-quality", action="store_true",
+                   help="report new contract quality findings and fail on new errors")
     s.add_argument("--freeze-specs", action="store_true",
                    help="fail on changes to specs/**/*.antt or inline function contracts")
     s.add_argument("--allow-wider", action="store_true", help="report widening without failing")

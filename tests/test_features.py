@@ -26,6 +26,75 @@ def run(*argv):
     return code, out.getvalue() + err.getvalue()
 
 
+class Quality(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.crate = Path(temp.name)
+        self.src = self.crate / "src/lib.rt"
+        self.src.parent.mkdir()
+
+    def inspect(self, source, status=0):
+        self.src.write_text(source)
+        code, out = run("quality", self.crate, "--json")
+        self.assertEqual(code, status, out)
+        data = json.loads(out)
+        self.assertTrue(data["source_only"])
+        return data["findings"]
+
+    def test_hollow_clauses(self):
+        findings = self.inspect("""mod auth {
+    #[total]
+    pub fn verify(x: u8) -> bool
+        requires { (⊥) }
+        ensures { result ≡ result }
+    { true }
+}""", 3)
+        self.assertEqual([(f["function"], f["rule"], f["line"]) for f in findings],
+                         [("auth::verify", "RF102", 4), ("auth::verify", "RF101", 5)])
+        self.assertTrue(all(f["file"] == "src/lib.rt" for f in findings))
+
+    def test_constants_and_self_comparisons(self):
+        for term in ("false", "x ≠ x", "n < n", "y > y"):
+            with self.subTest(term=term):
+                self.assertEqual(self.inspect(f"fn f() requires {{ {term} }} {{}}", 3)[0]["rule"], "RF102")
+        for term in ("true", "⊤", "((x ≡ x))"):
+            with self.subTest(term=term):
+                self.assertEqual(self.inspect(f"fn f() ensures {{ {term} }} {{}}", 3)[0]["rule"], "RF101")
+
+    def test_result_warning_is_advisory(self):
+        findings = self.inspect('''fn login() -> bool { true }
+fn count(n: u8) -> u8 ensures { n < 10 } { n }
+fn label() -> i32 ensures { tag "result" } { 0 }''')
+        self.assertEqual([f["function"] for f in findings], ["login", "count", "label"])
+        self.assertTrue(all((f["rule"], f["level"]) == ("RF103", "warning") for f in findings))
+
+    def test_no_inference_from_partial_expressions_or_literals(self):
+        self.assertEqual(self.inspect('''// fn fake() ensures { true } {}
+fn f(x: u8) -> bool
+    requires { x < x + 1 }
+    ensures { result ≡ true }
+    ensures { result ≡ result ∧ P }
+    ensures { nested { ensures { true } } }
+{ "ensures { true }" }
+/* fn other() requires { false } {} */
+fn log() always io { Own (OnCourse specs.Copies) io.log } {}
+fn unit() -> () {}
+fn custom() -> u8 spec { custom_spec } { 1 }
+fn g() -> bool ensures { result ≡ false } { false }'''), [])
+
+    def test_missing_sources(self):
+        self.assertEqual(run("quality", self.crate)[0], 1)
+        self.assertEqual(run("quality", self.crate / "missing")[0], 1)
+
+    def test_mcp_and_cli_agree(self):
+        crate = FIX / "foreign"
+        code, out = run("quality", crate)
+        self.assertEqual(code, 3)
+        self.assertIn("RF101 crc32", out)
+        self.assertEqual(mcp.call("quality", {"crate": str(crate)}), out.strip())
+
+
 class Why(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -216,6 +285,45 @@ class Git(unittest.TestCase):
         self.assertEqual(loc["region"]["startLine"], 7)
         self.assertIn("➕", md.read_text())
 
+    def test_quality_review_diff(self):
+        src = Path("apps/greeter/src/main.rt")
+        original = src.read_text()
+        args = ("review", "--base", "HEAD", "--check-quality", "--allow-wider")
+        src.write_text("\n" + original)
+        code, out = run(*args)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("RF103", out)
+        src.write_text(original.replace("result ≡ n * 2", "⊤"))
+        self.assertEqual(run("review", "--base", "HEAD")[0], 0)
+        self.assertEqual(run(*args, "--crate", "apps/quiet")[0], 0)
+        code, out = run(*args, "--sarif", "findings.json", "--markdown", "findings.md")
+        self.assertEqual(code, 3, out)
+        self.assertIn("RF101 math::double", Path("findings.md").read_text())
+        results = json.loads(Path("findings.json").read_text())["runs"][0]["results"]
+        self.assertEqual([(r["ruleId"], r["level"]) for r in results], [("RF101", "error")])
+        loc = results[0]["locations"][0]["physicalLocation"]
+        self.assertEqual(loc["artifactLocation"]["uri"], str(src))
+        self.assertEqual(loc["region"]["startLine"], 9)
+
+    def test_quality_review_uses_requested_commits(self):
+        src = Path("apps/greeter/src/main.rt")
+        original = src.read_text()
+        src.write_text(original.replace("n < 128", "false"))
+        git(self.repo, "commit", "-qam", "impossible")
+        src.write_text(original)
+        code, out = run("review", "--base", "HEAD~1", "--head", "HEAD", "--check-quality", "--freeze-specs")
+        self.assertEqual(code, 3, out)
+        self.assertIn("RF102", out)
+        self.assertIn("contract changed", out)
+
+    def test_quality_new_warning(self):
+        Path("apps/greeter/src/new.rt").write_text("fn login() -> bool { true }")
+        code, out = run("review", "--base", "HEAD", "--check-quality", "--sarif", "out.json")
+        self.assertEqual(code, 0, out)
+        self.assertIn("RF103 new::login", out)
+        result = json.loads(Path("out.json").read_text())["runs"][0]["results"][0]
+        self.assertEqual(result["level"], "warning")
+
     def test_freeze_root_crate(self):
         shutil.copytree(FIX / "stderr_only" / "src", self.repo / "src")
         git(self.repo, "add", "src")
@@ -376,7 +484,7 @@ class Mcp(unittest.TestCase):
                             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(len(replies), 2)
         names = {t["name"] for t in replies[1]["result"]["tools"]}
-        self.assertEqual(names, {"explain", "diff", "why", "resources", "policy", "seccomp"})
+        self.assertEqual(names, {"explain", "diff", "why", "resources", "policy", "quality", "seccomp"})
         self.assertFalse(names & {"approve", "sign", "check"})
 
     def test_tool_call(self):
